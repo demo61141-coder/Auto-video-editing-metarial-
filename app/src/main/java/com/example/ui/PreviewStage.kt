@@ -121,41 +121,47 @@ fun LivePreviewMonitor(
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                val stageRatio = state.aspectRatio.aspectFloat
-                val boxRatio = maxWidth / maxHeight
-                val canvasModifier = if (stageRatio < boxRatio) {
-                    Modifier
-                        .height(maxHeight)
-                        .aspectRatio(stageRatio)
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(stageRatio)
-                }
+                val stageRatio = state.aspectRatio.aspectFloat.coerceAtLeast(0.2f)
+                if (maxWidth > 2.dp && maxHeight > 2.dp) {
+                    val boxRatio = maxWidth / maxHeight
+                    val canvasModifier = if (stageRatio < boxRatio) {
+                        Modifier
+                            .height(maxHeight)
+                            .aspectRatio(stageRatio)
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(stageRatio)
+                    }
 
-                Canvas(
-                    modifier = canvasModifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .testTag("live_preview_canvas")
-                ) {
-                    val w = size.width.toInt().coerceAtLeast(1)
-                    val h = size.height.toInt().coerceAtLeast(1)
-                    drawIntoCanvas { composeCanvas ->
-                        renderer.drawFrame(
-                            canvas = composeCanvas.nativeCanvas,
-                            width = w,
-                            height = h,
-                            timeSec = state.currentTimeSec,
-                            totalDurationSec = state.totalDurationSec,
-                            scenes = state.scenes,
-                            category = state.resolvedCategory,
-                            branding = state.branding,
-                            logoBitmap = state.logoBitmap,
-                            projectTitle = state.projectTitle,
-                            mediaProvider = mediaProvider,
-                            userMediaItems = state.userMediaItems,
-                            overlayConfig = state.overlayVideo
-                        )
+                    Canvas(
+                        modifier = canvasModifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .testTag("live_preview_canvas")
+                    ) {
+                        val w = size.width.toInt()
+                        val h = size.height.toInt()
+                        if (w >= 2 && h >= 2) {
+                            drawIntoCanvas { composeCanvas ->
+                                runCatching {
+                                    renderer.drawFrame(
+                                        canvas = composeCanvas.nativeCanvas,
+                                        width = w,
+                                        height = h,
+                                        timeSec = state.currentTimeSec,
+                                        totalDurationSec = state.totalDurationSec,
+                                        scenes = state.scenes,
+                                        category = state.resolvedCategory,
+                                        branding = state.branding,
+                                        logoBitmap = state.logoBitmap,
+                                        projectTitle = state.projectTitle,
+                                        mediaProvider = mediaProvider,
+                                        userMediaItems = state.userMediaItems,
+                                        overlayConfig = state.overlayVideo
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -291,24 +297,28 @@ fun FullscreenPreviewDialog(
                         .aspectRatio(stageRatio)
                 }
                 Canvas(modifier = canvasMod) {
-                    val w = size.width.toInt().coerceAtLeast(1)
-                    val h = size.height.toInt().coerceAtLeast(1)
-                    drawIntoCanvas { composeCanvas ->
-                        renderer.drawFrame(
-                            canvas = composeCanvas.nativeCanvas,
-                            width = w,
-                            height = h,
-                            timeSec = state.currentTimeSec,
-                            totalDurationSec = state.totalDurationSec,
-                            scenes = state.scenes,
-                            category = state.resolvedCategory,
-                            branding = state.branding,
-                            logoBitmap = state.logoBitmap,
-                            projectTitle = state.projectTitle,
-                            mediaProvider = mediaProvider,
-                            userMediaItems = state.userMediaItems,
-                            overlayConfig = state.overlayVideo
-                        )
+                    val w = size.width.toInt()
+                    val h = size.height.toInt()
+                    if (w >= 2 && h >= 2) {
+                        drawIntoCanvas { composeCanvas ->
+                            runCatching {
+                                renderer.drawFrame(
+                                    canvas = composeCanvas.nativeCanvas,
+                                    width = w,
+                                    height = h,
+                                    timeSec = state.currentTimeSec,
+                                    totalDurationSec = state.totalDurationSec,
+                                    scenes = state.scenes,
+                                    category = state.resolvedCategory,
+                                    branding = state.branding,
+                                    logoBitmap = state.logoBitmap,
+                                    projectTitle = state.projectTitle,
+                                    mediaProvider = mediaProvider,
+                                    userMediaItems = state.userMediaItems,
+                                    overlayConfig = state.overlayVideo
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -167,16 +167,16 @@ internal object ReferenceVectorArt {
                 }
             }
             SceneAccentFx.RADAR_PULSES -> {
-                val prog = (t * 0.55f) % 1f
+                val prog = ((t * 0.55f) % 1f + 1f) % 1f
                 p.style = Paint.Style.STROKE
                 p.strokeWidth = 3f
-                p.color = Color.argb(((1f - prog) * 70).toInt(), Color.red(palette.accent), Color.green(palette.accent), Color.blue(palette.accent))
-                canvas.drawCircle(w * 0.5f, h * 0.45f, maxOf(w, h) * 0.55f * prog, p)
+                p.color = Color.argb(((1f - prog) * 70).toInt().coerceIn(0, 255), Color.red(palette.accent), Color.green(palette.accent), Color.blue(palette.accent))
+                canvas.drawCircle(w * 0.5f, h * 0.45f, (maxOf(w, h) * 0.55f * prog).coerceAtLeast(1f), p)
             }
             SceneAccentFx.LIGHT_LEAK_RAYS -> {
                 val gx = w * (0.2f + 0.6f * abs(sin(t * 0.4f)))
                 p.shader = RadialGradient(
-                    gx, 0f, maxOf(w, h) * 0.6f,
+                    gx, 0f, (maxOf(w, h) * 0.6f).coerceAtLeast(1f),
                     Color.argb(38, Color.red(palette.accent), Color.green(palette.accent), Color.blue(palette.accent)),
                     Color.TRANSPARENT, Shader.TileMode.CLAMP
                 )
@@ -184,7 +184,7 @@ internal object ReferenceVectorArt {
             }
             SceneAccentFx.FILM_VIGNETTE -> {
                 p.shader = RadialGradient(
-                    w * 0.5f, h * 0.5f, maxOf(w, h) * 0.72f,
+                    w * 0.5f, h * 0.5f, (maxOf(w, h) * 0.72f).coerceAtLeast(1f),
                     Color.TRANSPARENT, Color.argb(105, 0, 0, 0), Shader.TileMode.CLAMP
                 )
                 canvas.drawRect(0f, 0f, w, h, p)

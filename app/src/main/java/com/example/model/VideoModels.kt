@@ -46,10 +46,22 @@ enum class RenderQuality(
     val bitrateBps: Int,
     val fps: Int
 ) {
-    P360_ULTRA("360p", "360p আল্ট্রা-ফাস্ট (১GB ফোন)", "360p", 1_100_000, 24),
-    P480_FAST("480p", "480p লাইট ফাস্ট", "480p", 1_800_000, 24),
-    P720_HD("720p", "720p এইচডি", "720p", 3_500_000, 30),
-    P1080_FHD("1080p", "1080p ফুল এইচডি", "1080p", 6_000_000, 30)
+    P360_ULTRA("360p", "360p আল্ট্রা-ফাস্ট (১GB ফোন)", "360p", 1_100_000, 18),
+    P480_FAST("480p", "480p লাইট ফাস্ট", "480p", 1_800_000, 18),
+    P720_HD("720p", "720p এইচডি", "720p", 3_500_000, 24),
+    P1080_FHD("1080p", "1080p ফুল এইচডি", "1080p", 6_000_000, 24)
+}
+
+enum class RenderSpeedMode(
+    val id: String,
+    val labelBn: String,
+    val subLabelBn: String,
+    val fps: Int
+) {
+    TURBO_15("turbo15", "সুপার ফাস্ট", "১৫ FPS · ২.৫× দ্রুত", 15),
+    FAST_20("fast20", "টার্বো ফাস্ট", "২০ FPS · দ্রুত ও মসৃণ", 20),
+    SMOOTH_24("smooth24", "সিনেমা স্মুথ", "২৪ FPS · স্ট্যান্ডার্ড", 24),
+    HIGH_30("high30", "হাই ৩০ FPS", "৩০ FPS · ফুল স্মুথ", 30)
 }
 
 enum class BgmStyle(val id: String, val labelBn: String) {
@@ -407,7 +419,8 @@ data class ExportedVideoItem(
     val durationSec: Float,
     val aspectRatioId: String,
     val createdAtMs: Long,
-    val fileSizeBytes: Long
+    val fileSizeBytes: Long,
+    val qualityLabel: String = "480p"
 )
 
 sealed interface RenderProgressState {
@@ -417,7 +430,8 @@ sealed interface RenderProgressState {
         val progress: Float,
         val currentFrame: Int,
         val totalFrames: Int,
-        val stageLabel: String
+        val stageLabel: String,
+        val qualityBadge: String = ""
     ) : RenderProgressState
     data class Completed(val item: ExportedVideoItem) : RenderProgressState
     data class Failed(val reason: String) : RenderProgressState

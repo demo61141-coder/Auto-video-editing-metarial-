@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -96,6 +97,7 @@ import com.example.model.MediaAutoEditMode
 import com.example.model.OverlayBlendMode
 import com.example.model.RenderProgressState
 import com.example.model.RenderQuality
+import com.example.model.RenderSpeedMode
 import com.example.model.SceneVisualType
 import com.example.model.UserMediaType
 import com.example.model.VideoCategory
@@ -110,14 +112,24 @@ import com.example.ui.theme.SlateSurfaceElevated
 import com.example.viewmodel.StudioUiState
 import com.example.viewmodel.StudioViewModel
 
-enum class EditorToolTab(val labelBn: String, val icon: ImageVector) {
-    CLIPS("ক্লিপস", Icons.Filled.Movie),
-    AUDIO("অডিও", Icons.Filled.MusicNote),
-    SRT("SRT", Icons.Filled.Subtitles),
-    OVERLAY("ওভারলে", Icons.Filled.Layers),
-    TEXT("টেক্সট", Icons.Filled.Title),
-    STYLE("স্টাইল", Icons.Filled.GridView),
-    LOGO("লোগো", Icons.Filled.Verified)
+enum class EditorToolTab(val labelBn: String) {
+    CLIPS("ক্লিপস"),
+    AUDIO("অডিও"),
+    SRT("SRT"),
+    OVERLAY("ওভারলে"),
+    TEXT("টেক্সট"),
+    STYLE("স্টাইল"),
+    LOGO("লোগো");
+
+    fun tabIcon(): ImageVector = when (this) {
+        CLIPS -> Icons.Filled.Movie
+        AUDIO -> Icons.Filled.MusicNote
+        SRT -> Icons.Filled.Subtitles
+        OVERLAY -> Icons.Filled.Layers
+        TEXT -> Icons.Filled.Title
+        STYLE -> Icons.Filled.GridView
+        LOGO -> Icons.Filled.Verified
+    }
 }
 
 @Composable
@@ -148,6 +160,7 @@ fun EditorWorkspaceScreen(
     onSelectCategory: (VideoCategory) -> Unit,
     onSelectAspectRatio: (AspectRatio) -> Unit,
     onSelectQuality: (RenderQuality) -> Unit,
+    onSelectSpeedMode: (RenderSpeedMode) -> Unit,
     onSelectBgm: (BgmStyle) -> Unit,
     onBgmVolumeChange: (Float) -> Unit,
     onToggleDucking: (Boolean) -> Unit,
@@ -175,6 +188,7 @@ fun EditorWorkspaceScreen(
     val renderer = remember(context) { MotionCanvasRenderer(context) }
     var showScriptEditor by remember { mutableStateOf(false) }
     var showFullscreen by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
 
     BackHandler {
         if (activeTool != EditorToolTab.CLIPS) {
@@ -182,12 +196,6 @@ fun EditorWorkspaceScreen(
         } else {
             onBackToHome()
         }
-    }
-
-    val cycleQuality: () -> Unit = {
-        val entries = RenderQuality.entries
-        val next = entries[(entries.indexOf(state.renderQuality) + 1) % entries.size]
-        onSelectQuality(next)
     }
 
     Column(
@@ -234,7 +242,7 @@ fun EditorWorkspaceScreen(
             }
 
             Surface(
-                onClick = cycleQuality,
+                onClick = { showExportDialog = true },
                 shape = RoundedCornerShape(8.dp),
                 color = SlateSurfaceElevated,
                 border = BorderStroke(1.dp, OutlineSubtle),
@@ -258,7 +266,7 @@ fun EditorWorkspaceScreen(
             }
 
             Button(
-                onClick = onStartRender,
+                onClick = { showExportDialog = true },
                 modifier = Modifier
                     .height(40.dp)
                     .testTag("render_mp4_button"),
@@ -287,41 +295,47 @@ fun EditorWorkspaceScreen(
                 .border(1.dp, OutlineSubtle, RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center
         ) {
-            val stageRatio = state.aspectRatio.aspectFloat
-            val boxRatio = maxWidth / maxHeight
-            val canvasMod = if (stageRatio < boxRatio) {
-                Modifier
-                    .height(maxHeight)
-                    .aspectRatio(stageRatio)
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(stageRatio)
-            }
+            val stageRatio = state.aspectRatio.aspectFloat.coerceAtLeast(0.2f)
+            if (maxWidth > 2.dp && maxHeight > 2.dp) {
+                val boxRatio = maxWidth / maxHeight
+                val canvasMod = if (stageRatio < boxRatio) {
+                    Modifier
+                        .height(maxHeight)
+                        .aspectRatio(stageRatio)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(stageRatio)
+                }
 
-            Canvas(
-                modifier = canvasMod
-                    .clip(RoundedCornerShape(6.dp))
-                    .testTag("live_preview_canvas")
-            ) {
-                val w = size.width.toInt().coerceAtLeast(1)
-                val h = size.height.toInt().coerceAtLeast(1)
-                drawIntoCanvas { composeCanvas ->
-                    renderer.drawFrame(
-                        canvas = composeCanvas.nativeCanvas,
-                        width = w,
-                        height = h,
-                        timeSec = state.currentTimeSec,
-                        totalDurationSec = state.totalDurationSec,
-                        scenes = state.scenes,
-                        category = state.resolvedCategory,
-                        branding = state.branding,
-                        logoBitmap = state.logoBitmap,
-                        projectTitle = state.projectTitle,
-                        mediaProvider = mediaProvider,
-                        userMediaItems = state.userMediaItems,
-                        overlayConfig = state.overlayVideo
-                    )
+                Canvas(
+                    modifier = canvasMod
+                        .clip(RoundedCornerShape(6.dp))
+                        .testTag("live_preview_canvas")
+                ) {
+                    val w = size.width.toInt()
+                    val h = size.height.toInt()
+                    if (w >= 2 && h >= 2) {
+                        drawIntoCanvas { composeCanvas ->
+                            runCatching {
+                                renderer.drawFrame(
+                                    canvas = composeCanvas.nativeCanvas,
+                                    width = w,
+                                    height = h,
+                                    timeSec = state.currentTimeSec,
+                                    totalDurationSec = state.totalDurationSec,
+                                    scenes = state.scenes,
+                                    category = state.resolvedCategory,
+                                    branding = state.branding,
+                                    logoBitmap = state.logoBitmap,
+                                    projectTitle = state.projectTitle,
+                                    mediaProvider = mediaProvider,
+                                    userMediaItems = state.userMediaItems,
+                                    overlayConfig = state.overlayVideo
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -561,6 +575,7 @@ fun EditorWorkspaceScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -796,7 +811,7 @@ fun EditorWorkspaceScreen(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Icon(
-                        imageVector = tab.icon,
+                        imageVector = tab.tabIcon(),
                         contentDescription = tab.labelBn,
                         tint = if (selected) BroadcastCrimson else Color(0xFF94A3B8),
                         modifier = Modifier.size(22.dp)
@@ -842,12 +857,211 @@ fun EditorWorkspaceScreen(
         )
     }
 
+    if (showExportDialog) {
+        EditorExportSettingsDialog(
+            state = state,
+            onSelectQuality = onSelectQuality,
+            onSelectSpeedMode = onSelectSpeedMode,
+            onSelectAspectRatio = onSelectAspectRatio,
+            onDismiss = { showExportDialog = false },
+            onConfirmExport = {
+                showExportDialog = false
+                onStartRender()
+            }
+        )
+    }
+
     EditorRenderStatusDialog(
         renderState = state.renderState,
         onCancel = onCancelRender,
         onDismiss = onDismissRenderDialog,
         onPlay = onPlayExported,
         onShare = onShareExported
+    )
+}
+
+@Composable
+private fun EditorExportSettingsDialog(
+    state: StudioUiState,
+    onSelectQuality: (RenderQuality) -> Unit,
+    onSelectSpeedMode: (RenderSpeedMode) -> Unit,
+    onSelectAspectRatio: (AspectRatio) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirmExport: () -> Unit
+) {
+    val durSec = state.totalDurationSec.coerceAtLeast(2f)
+    val estMb = ((state.renderQuality.bitrateBps + 64_000L) * durSec / 8.0 / (1024.0 * 1024.0))
+    val estFrames = (durSec * state.renderSpeedMode.fps).toInt().coerceAtLeast(1)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SlateSurface,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.RocketLaunch, contentDescription = null, tint = BroadcastCrimson, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text("ভিডিও এক্সপোর্ট সেটিংস", color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    Text(
+                        text = "${StudioViewModel.formatSec(durSec)} · ~$estFrames ফ্রেম · আনুমানিক ${String.format(java.util.Locale.US, "%.1f MB", estMb)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BroadcastCyan
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 1. Resolution Selection (360p / 480p / 720p / 1080p)
+                Text("ভিডিও কোয়ালিটি (রেজোলিউশন)", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                val qList = RenderQuality.entries
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(qList.take(2), qList.drop(2)).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { q ->
+                                val selected = state.renderQuality == q
+                                val w = state.aspectRatio.width(q)
+                                val h = state.aspectRatio.height(q)
+                                val subTag = when (q) {
+                                    RenderQuality.P360_ULTRA -> "আল্ট্রা ফাস্ট"
+                                    RenderQuality.P480_FAST -> "দ্রুত · ১GB ফোন"
+                                    RenderQuality.P720_HD -> "HD · সেরা মান"
+                                    RenderQuality.P1080_FHD -> "Full HD"
+                                }
+                                Surface(
+                                    onClick = { onSelectQuality(q) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("export_dialog_quality_${q.id}"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) BroadcastCrimson.copy(alpha = 0.24f) else ObsidianBg,
+                                    border = BorderStroke(if (selected) 1.6.dp else 1.dp, if (selected) BroadcastCrimson else OutlineSubtle)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                        horizontalAlignment = Alignment.Start
+                                    ) {
+                                        Text(
+                                            text = q.shortLabelBn,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = if (selected) Color.White else BroadcastAmber
+                                        )
+                                        Text(
+                                            text = "$subTag · ${w}×${h}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            color = if (selected) Color(0xFFFFD6E0) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. Render Speed / FPS Selection (Turbo 15 / Fast 20 / Smooth 24 / 30 FPS)
+                Text("রেন্ডার স্পিড (কম সময়ে সেভ)", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                val sList = RenderSpeedMode.entries
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(sList.take(2), sList.drop(2)).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { mode ->
+                                val selected = state.renderSpeedMode == mode
+                                Surface(
+                                    onClick = { onSelectSpeedMode(mode) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("export_dialog_speed_${mode.id}"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) BroadcastAmber.copy(alpha = 0.20f) else ObsidianBg,
+                                    border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) BroadcastAmber else OutlineSubtle)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = mode.labelBn,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = if (selected) BroadcastAmber else Color.White,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = mode.subLabelBn,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. Aspect Ratio Quick Confirm
+                Text("ভিডিও রেশিও", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AspectRatio.entries.forEach { ratio ->
+                        val selected = state.aspectRatio == ratio
+                        Surface(
+                            onClick = { onSelectAspectRatio(ratio) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("export_dialog_ratio_${ratio.id}"),
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) BroadcastCyan.copy(alpha = 0.20f) else ObsidianBg,
+                            border = BorderStroke(if (selected) 1.4.dp else 1.dp, if (selected) BroadcastCyan else OutlineSubtle)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = ratio.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (selected) BroadcastCyan else Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmExport,
+                colors = ButtonDefaults.buttonColors(containerColor = BroadcastCrimson, contentColor = Color.White),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.testTag("export_dialog_confirm_button")
+            ) {
+                Icon(Icons.Filled.RocketLaunch, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "সেভ করুন (${state.renderQuality.shortLabelBn})",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("বাতিল", color = Color(0xFFCBD5E1))
+            }
+        }
     )
 }
 
@@ -938,17 +1152,39 @@ private fun EditorRenderStatusDialog(
             AlertDialog(
                 onDismissRequest = {},
                 containerColor = SlateSurface,
-                title = { Text("দ্রুত সেভ হচ্ছে · $pct%", color = Color.White) },
+                title = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("দ্রুত সেভ হচ্ছে · $pct%", color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                        if (renderState.qualityBadge.isNotBlank()) {
+                            Surface(
+                                color = BroadcastCrimson.copy(alpha = 0.22f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, BroadcastCrimson)
+                            ) {
+                                Text(
+                                    text = renderState.qualityBadge,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(renderState.stageLabel, style = MaterialTheme.typography.bodyMedium)
+                        Text(renderState.stageLabel, style = MaterialTheme.typography.bodyMedium, color = BroadcastCyan)
                         LinearProgressIndicator(
                             progress = { renderState.progress.coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth(),
                             color = BroadcastCrimson
                         )
                         Text(
-                            text = "হার্ডওয়্যার GPU এক্সপোর্ট চলছে (১ GB র‍্যাম অপটিমাইজড)।",
+                            text = "ডাবল-বাফার টার্বো GPU (EGL14) পাইপলাইন চলছে — কম সময় ও ১ GB র‍্যাম অপটিমাইজড।",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -969,7 +1205,7 @@ private fun EditorRenderStatusDialog(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Movies/AutoCutStudio ফোল্ডারে সরাসরি সেভ হয়েছে।")
                         Text(
-                            text = "${renderState.item.aspectRatioId} · ${StudioViewModel.formatSec(renderState.item.durationSec)} · $mb",
+                            text = "${renderState.item.qualityLabel} · ${renderState.item.aspectRatioId} · ${StudioViewModel.formatSec(renderState.item.durationSec)} · $mb",
                             style = MaterialTheme.typography.labelMedium,
                             color = BroadcastAmber
                         )

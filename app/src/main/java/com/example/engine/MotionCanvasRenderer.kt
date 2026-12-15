@@ -59,11 +59,11 @@ import kotlin.math.sin
 class MotionCanvasRenderer(context: Context) {
 
     private val headlineFont: Typeface =
-        ResourcesCompat.getFont(context, R.font.baloo_da_2) ?: Typeface.DEFAULT_BOLD
+        runCatching { ResourcesCompat.getFont(context, R.font.baloo_da_2) }.getOrNull() ?: Typeface.DEFAULT_BOLD
     private val bodyFont: Typeface =
-        ResourcesCompat.getFont(context, R.font.hind_siliguri) ?: Typeface.DEFAULT
+        runCatching { ResourcesCompat.getFont(context, R.font.hind_siliguri) }.getOrNull() ?: Typeface.DEFAULT
     private val monoFont: Typeface =
-        ResourcesCompat.getFont(context, R.font.space_grotesk) ?: Typeface.DEFAULT_BOLD
+        runCatching { ResourcesCompat.getFont(context, R.font.space_grotesk) }.getOrNull() ?: Typeface.DEFAULT_BOLD
 
     fun drawFrame(
         canvas: Canvas,
@@ -80,6 +80,7 @@ class MotionCanvasRenderer(context: Context) {
         userMediaItems: List<UserMediaItem> = emptyList(),
         overlayConfig: OverlayVideoConfig? = null
     ) {
+        if (width < 2 || height < 2) return
         val w = width.toFloat()
         val h = height.toFloat()
         val palette = category.palette
@@ -91,7 +92,8 @@ class MotionCanvasRenderer(context: Context) {
 
         val activeIndex = scenes.indexOfLast { timeSec >= it.startSec }.coerceAtLeast(0)
         val scene = scenes[activeIndex]
-        val localT = (timeSec - scene.startSec).coerceIn(0f, scene.durationSec)
+        val safeSceneDur = scene.durationSec.coerceAtLeast(0.05f)
+        val localT = (timeSec - scene.startSec).coerceIn(0f, safeSceneDur)
 
         // Multi-beat auto-cut for long SRT cues (>4.2s) so no single visual sits static!
         val hasBeat2 = scene.secondaryVisualType != null && scene.durationSec >= 4.2f
@@ -135,8 +137,14 @@ class MotionCanvasRenderer(context: Context) {
 
         // Compute dynamic safe bounds respecting optional News Headline Box & Breaking Ticker
         val u = min(w, h) / 1000f
-        val headlineTopReserve = if (branding.showHeadlineBox) (154f * u).coerceIn(66f, h * 0.165f) else h * 0.065f
-        val tickerReserve = if (branding.showBreakingTicker) (78f * u).coerceIn(38f, h * 0.085f) else 0f
+        val headlineMax = (h * 0.165f).coerceAtLeast(16f)
+        val headlineTopReserve = if (branding.showHeadlineBox) {
+            (154f * u).coerceIn(min(66f, headlineMax), headlineMax)
+        } else h * 0.065f
+        val tickerMax = (h * 0.085f).coerceAtLeast(12f)
+        val tickerReserve = if (branding.showBreakingTicker) {
+            (78f * u).coerceIn(min(38f, tickerMax), tickerMax)
+        } else 0f
         val safeTop = headlineTopReserve
         val safeBottom = if (branding.showCaptions) {
             (h * 0.77f - tickerReserve).coerceAtLeast(safeTop + h * 0.35f)
@@ -335,7 +343,7 @@ class MotionCanvasRenderer(context: Context) {
         val spotY = h * 0.25f
         val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
-                spotX, spotY, maxOf(w, h) * 0.65f,
+                spotX, spotY, (maxOf(w, h) * 0.65f).coerceAtLeast(1f),
                 Color.argb(if (palette.isLightPaper) 35 else 45, Color.red(palette.accent), Color.green(palette.accent), Color.blue(palette.accent)),
                 Color.TRANSPARENT,
                 Shader.TileMode.CLAMP
@@ -1225,7 +1233,9 @@ class MotionCanvasRenderer(context: Context) {
     ) {
         val u = min(w, h) / 1000f
         val capBottom = if (bottomTickerReserve > 0f) h - bottomTickerReserve - 12f * u else h * 0.945f
-        val capH = (h * 0.145f).coerceIn(72f, 195f * u)
+        val capMin = min(72f, h * 0.14f).coerceAtLeast(18f)
+        val capMax = maxOf(capMin, 195f * u)
+        val capH = (h * 0.145f).coerceIn(capMin, capMax)
         val capBox = RectF(w * 0.055f, capBottom - capH, w * 0.945f, capBottom)
 
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1242,7 +1252,7 @@ class MotionCanvasRenderer(context: Context) {
         // Find active word window (~5-7 words centered around the currently spoken word)
         val words = scene.words
         if (words.isEmpty()) {
-            val txt = createTextPaint(bodyFont, 38f * u, Color.WHITE)
+            val txt = createTextPaint(bodyFont, (38f * u).coerceIn(10f, 48f), Color.WHITE)
             drawWrappedCenteredText(canvas, scene.fullText, capBox.centerX(), capBox.centerY(), capBox.width() - 40f * u, txt, maxLines = 2)
             return
         }
@@ -1255,7 +1265,7 @@ class MotionCanvasRenderer(context: Context) {
         val pageStart = (activeIdx / windowSize) * windowSize
         val pageWords = words.subList(pageStart, min(pageStart + windowSize, words.size))
 
-        val fontSize = (42f * u).coerceIn(22f, 52f)
+        val fontSize = (42f * u).coerceIn(11f, 52f)
         val normalPaint = createTextPaint(bodyFont, fontSize, Color.WHITE, Paint.Align.LEFT).apply { isFakeBoldText = true }
         val activePaint = createTextPaint(bodyFont, fontSize * 1.06f, palette.accent, Paint.Align.LEFT).apply { isFakeBoldText = true }
         val spaceW = normalPaint.measureText(" ")

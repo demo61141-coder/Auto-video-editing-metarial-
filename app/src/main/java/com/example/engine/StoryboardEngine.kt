@@ -378,7 +378,7 @@ object StoryboardEngine {
                 (words[i].endsWith(",") || words[i].endsWith("।") || words[i].endsWith(";") ||
                     words[i] == "এবং" || words[i] == "আর" || words[i] == "তবে" || words[i] == "কিন্তু" || words[i] == "ফলে")
         }
-        val splitAt = if (clauseBreakIdx != null) (clauseBreakIdx + 1).coerceIn(2, words.size - 2) else mid
+        val splitAt = if (clauseBreakIdx != null) (clauseBreakIdx + 1).coerceIn(2, (words.size - 2).coerceAtLeast(2)) else mid
         val first = words.subList(0, splitAt).joinToString(" ").trimEnd(',', ';')
         val second = words.subList(splitAt, words.size).joinToString(" ").trimStart(',', ';')
         return if (second.length >= 6) first to second else clean to null

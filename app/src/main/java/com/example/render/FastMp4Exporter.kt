@@ -23,13 +23,18 @@ import com.example.model.BrandingConfig
 import com.example.model.ExportedVideoItem
 import com.example.model.OverlayVideoConfig
 import com.example.model.RenderQuality
+import com.example.model.RenderSpeedMode
 import com.example.model.SoundEvent
 import com.example.model.UserMediaItem
 import com.example.model.VideoCategory
 import com.example.model.VideoScene
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.ByteBuffer
@@ -38,6 +43,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executors
 import kotlin.coroutines.coroutineContext
 import kotlin.math.ceil
 import kotlin.math.min
@@ -58,6 +64,7 @@ class FastMp4Exporter(private val context: Context) {
         val category: VideoCategory,
         val aspectRatio: AspectRatio,
         val quality: RenderQuality,
+        val speedMode: RenderSpeedMode = RenderSpeedMode.FAST_20,
         val branding: BrandingConfig,
         val logoBitmap: Bitmap?,
         val audioMix: AudioMixConfig,
@@ -83,12 +90,13 @@ class FastMp4Exporter(private val context: Context) {
         }
 
         val totalDurationSec = (request.scenes.maxOf { it.endSec } + 0.5f).coerceAtLeast(2.0f)
-        val fps = request.quality.fps
+        val fps = request.speedMode.fps
         val totalFrames = ceil(totalDurationSec * fps).toInt().coerceAtLeast(1)
         val width = align16(request.aspectRatio.width(request.quality))
         val height = align16(request.aspectRatio.height(request.quality))
+        val qTag = "${request.quality.shortLabelBn} · ${fps} FPS"
 
-        onProgress(0.03f, 0, totalFrames, "অডিও প্রস্তুত হচ্ছে (লো-র‍্যাম স্ট্রিমিং)...")
+        onProgress(0.03f, 0, totalFrames, "$qTag · অডিও প্রস্তুত হচ্ছে...")
         coroutineContext.ensureActive()
 
         val voiceMono = request.voiceoverUri?.let {
@@ -112,10 +120,10 @@ class FastMp4Exporter(private val context: Context) {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val fileName = "AutoCut_${request.quality.shortLabelBn}_$stamp.mp4"
 
-        // Attempt 1: Primary OpenGL ES 2.0 (EGL14) GPU Surface Hardware Pipeline
+        // Attempt 1: Primary Pipelined OpenGL ES 2.0 (EGL14) GPU Surface Hardware Engine
         var target = openMuxTarget(fileName)
         try {
-            onProgress(0.09f, 0, totalFrames, "OpenGL ES 2.0 (GPU Surface) চালু হচ্ছে...")
+            onProgress(0.08f, 0, totalFrames, "$qTag · টার্বো GPU (EGL14) চালু হচ্ছে...")
             encodeWithEglGpuSurface(
                 muxer = target.muxer,
                 width = width,
@@ -131,8 +139,8 @@ class FastMp4Exporter(private val context: Context) {
                 allSfx = allSfx,
                 request = request,
                 onFrameProgress = { frameIdx ->
-                    val frac = 0.10f + (frameIdx.toFloat() / totalFrames) * 0.88f
-                    onProgress(frac, frameIdx, totalFrames, "GPU রেন্ডার (EGL14) · $frameIdx/$totalFrames")
+                    val frac = 0.09f + (frameIdx.toFloat() / totalFrames) * 0.89f
+                    onProgress(frac, frameIdx, totalFrames, "$qTag · টার্বো GPU · $frameIdx/$totalFrames")
                 }
             )
             return@withContext finalizeMuxTarget(target, request, stamp, totalDurationSec, totalFrames, onProgress)
@@ -148,7 +156,7 @@ class FastMp4Exporter(private val context: Context) {
         coroutineContext.ensureActive()
         target = openMuxTarget(fileName)
         try {
-            onProgress(0.10f, 0, totalFrames, "YUV420 ফাস্ট বাফার ফলব্যাক চালু হচ্ছে...")
+            onProgress(0.10f, 0, totalFrames, "$qTag · YUV420 ফাস্ট বাফার চালু হচ্ছে...")
             encodeWithYuv420Buffer(
                 muxer = target.muxer,
                 width = width,
@@ -165,7 +173,7 @@ class FastMp4Exporter(private val context: Context) {
                 request = request,
                 onFrameProgress = { frameIdx ->
                     val frac = 0.11f + (frameIdx.toFloat() / totalFrames) * 0.87f
-                    onProgress(frac, frameIdx, totalFrames, "YUV420 রেন্ডার · $frameIdx/$totalFrames")
+                    onProgress(frac, frameIdx, totalFrames, "$qTag · YUV420 · $frameIdx/$totalFrames")
                 }
             )
             return@withContext finalizeMuxTarget(target, request, stamp, totalDurationSec, totalFrames, onProgress)
@@ -178,8 +186,51 @@ class FastMp4Exporter(private val context: Context) {
         }
     }
 
+    private fun configureFastVideoEncoder(
+        encoder: MediaCodec,
+        width: Int,
+        height: Int,
+        colorFormat: Int,
+        bitrate: Int,
+        fps: Int
+    ) {
+        val fastFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 3)
+            setInteger(MediaFormat.KEY_PRIORITY, 0)
+            // Unlock maximum hardware encoder clock rate (non-realtime turbo encoding)
+            setInteger(MediaFormat.KEY_OPERATING_RATE, Short.MAX_VALUE.toInt())
+        }
+        try {
+            encoder.configure(fastFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        } catch (_: Throwable) {
+            val compatFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
+                setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+                setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 3)
+            }
+            encoder.configure(compatFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        }
+    }
+
+    private class FrameBufferSlot(
+        val bitmap: Bitmap,
+        val canvas: Canvas
+    )
+
+    private data class RenderedFramePacket(
+        val frameIdx: Int,
+        val slot: FrameBufferSlot
+    )
+
     /**
-     * PRIMARY ENGINE: OpenGL ES 2.0 (EGL14) GPU Surface + Hardware MediaCodec H.264 + AAC Audio.
+     * PRIMARY ENGINE (TURBO PIPELINED):
+     * Double-buffered CPU Canvas Producer (RGB_565 — 50% less RAM & 2x faster GPU texture upload)
+     * running in parallel on Dispatchers.Default while a dedicated single-thread EGL14 GPU Surface
+     * + Hardware MediaCodec H.264 + AAC Audio consumer thread encodes at maximum operating rate.
      */
     private suspend fun encodeWithEglGpuSurface(
         muxer: MediaMuxer,
@@ -197,90 +248,127 @@ class FastMp4Exporter(private val context: Context) {
         request: ExportRequest,
         onFrameProgress: (Int) -> Unit
     ) {
-        val renderer = MotionCanvasRenderer(context)
-        val mediaProvider = UserMediaFrameProvider(context, videoQuantizeMs = 67L)
-        val frameBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val frameCanvas = Canvas(frameBitmap)
-
-        var videoEncoder: MediaCodec? = null
-        var audioEncoder: MediaCodec? = null
-        var inputSurface: Surface? = null
-        var eglRenderer: EglSurfaceRenderer? = null
-
+        val eglDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         try {
-            val videoFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-                setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-            }
-            videoEncoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-            videoEncoder.configure(videoFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            inputSurface = videoEncoder.createInputSurface()
-            videoEncoder.start()
+            withContext(eglDispatcher) {
+                val renderer = MotionCanvasRenderer(context)
+                val mediaProvider = UserMediaFrameProvider(context, videoQuantizeMs = (1000L / fps).coerceAtLeast(50L))
+                // Two compact RGB_565 bitmaps + reusable Canvas objects -> half upload bandwidth & half RAM!
+                val slotA = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565).let { FrameBufferSlot(it, Canvas(it)) }
+                val slotB = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565).let { FrameBufferSlot(it, Canvas(it)) }
 
-            // Attach OpenGL ES 2.0 (EGL14) directly to MediaCodec GPU Input Surface
-            eglRenderer = EglSurfaceRenderer(inputSurface, width, height)
+                var videoEncoder: MediaCodec? = null
+                var audioEncoder: MediaCodec? = null
+                var inputSurface: Surface? = null
+                var eglRenderer: EglSurfaceRenderer? = null
 
-            audioEncoder = createStartedAacEncoder()
-            val muxSession = MuxSession(
-                muxer = muxer,
-                videoEncoder = videoEncoder,
-                audioEncoder = audioEncoder,
-                fps = fps,
-                totalAudioFrames = totalAudioFrames,
-                voiceMono = voiceMono,
-                customBgmMono = customBgmMono,
-                duckTable = duckTable,
-                allSfx = allSfx,
-                audioMix = request.audioMix
-            )
+                try {
+                    videoEncoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                    configureFastVideoEncoder(
+                        encoder = videoEncoder,
+                        width = width,
+                        height = height,
+                        colorFormat = MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface,
+                        bitrate = bitrate,
+                        fps = fps
+                    )
+                    inputSurface = videoEncoder.createInputSurface()
+                    videoEncoder.start()
 
-            val frameDurationUs = 1_000_000L / fps
-            val frameDurationNs = 1_000_000_000L / fps
+                    // Attach OpenGL ES 2.0 (EGL14) directly on this dedicated EGL thread
+                    eglRenderer = EglSurfaceRenderer(inputSurface, width, height)
 
-            for (frameIdx in 0 until totalFrames) {
-                coroutineContext.ensureActive()
+                    audioEncoder = createStartedAacEncoder()
+                    val muxSession = MuxSession(
+                        muxer = muxer,
+                        videoEncoder = videoEncoder,
+                        audioEncoder = audioEncoder,
+                        fps = fps,
+                        totalAudioFrames = totalAudioFrames,
+                        voiceMono = voiceMono,
+                        customBgmMono = customBgmMono,
+                        duckTable = duckTable,
+                        allSfx = allSfx,
+                        audioMix = request.audioMix
+                    )
 
-                val timeSec = frameIdx.toFloat() / fps
-                renderer.drawFrame(
-                    canvas = frameCanvas,
-                    width = width,
-                    height = height,
-                    timeSec = timeSec,
-                    totalDurationSec = totalDurationSec,
-                    scenes = request.scenes,
-                    category = request.category,
-                    branding = request.branding,
-                    logoBitmap = request.logoBitmap,
-                    projectTitle = request.title,
-                    mediaProvider = mediaProvider,
-                    userMediaItems = request.userMediaItems,
-                    overlayConfig = request.overlayConfig
-                )
+                    val frameDurationUs = 1_000_000L / fps
+                    val frameDurationNs = 1_000_000_000L / fps
 
-                // Upload frame to GPU texture and stamp exact PTS via eglPresentationTimeANDROID
-                eglRenderer.renderFrame(frameBitmap, frameIdx * frameDurationNs)
+                    // Double-buffered producer-consumer pipeline: CPU renders Frame N+1 while EGL thread encodes Frame N!
+                    val freePool = Channel<FrameBufferSlot>(capacity = 2)
+                    val readyQueue = Channel<RenderedFramePacket>(capacity = 2)
+                    freePool.send(slotA)
+                    freePool.send(slotB)
 
-                muxSession.drainVideo(endOfStream = false)
-                muxSession.streamAudioUpTo(frameIdx * frameDurationUs, flushAll = false)
+                    coroutineScope {
+                        val producer = launch(Dispatchers.Default) {
+                            try {
+                                for (frameIdx in 0 until totalFrames) {
+                                    coroutineContext.ensureActive()
+                                    val slot = freePool.receive()
+                                    val timeSec = frameIdx.toFloat() / fps
+                                    renderer.drawFrame(
+                                        canvas = slot.canvas,
+                                        width = width,
+                                        height = height,
+                                        timeSec = timeSec,
+                                        totalDurationSec = totalDurationSec,
+                                        scenes = request.scenes,
+                                        category = request.category,
+                                        branding = request.branding,
+                                        logoBitmap = request.logoBitmap,
+                                        projectTitle = request.title,
+                                        mediaProvider = mediaProvider,
+                                        userMediaItems = request.userMediaItems,
+                                        overlayConfig = request.overlayConfig
+                                    )
+                                    readyQueue.send(RenderedFramePacket(frameIdx, slot))
+                                }
+                            } finally {
+                                readyQueue.close()
+                            }
+                        }
 
-                if (frameIdx % 6 == 0 || frameIdx == totalFrames - 1) {
-                    onFrameProgress(frameIdx + 1)
+                        try {
+                            for (packet in readyQueue) {
+                                coroutineContext.ensureActive()
+                                val fIdx = packet.frameIdx
+                                // Runs strictly on eglDispatcher single OS thread -> 100% safe EGL14 context affinity!
+                                eglRenderer.renderFrame(packet.slot.bitmap, fIdx * frameDurationNs)
+                                freePool.send(packet.slot)
+
+                                muxSession.drainVideo(endOfStream = false)
+                                if (fIdx % 6 == 0 || fIdx == totalFrames - 1) {
+                                    muxSession.streamAudioUpTo(fIdx * frameDurationUs, flushAll = false)
+                                    onFrameProgress(fIdx + 1)
+                                }
+                            }
+                            producer.join()
+                        } catch (t: Throwable) {
+                            producer.cancel()
+                            throw t
+                        } finally {
+                            freePool.close()
+                        }
+                    }
+
+                    muxSession.finish(signalSurfaceEos = true)
+                } finally {
+                    runCatching { mediaProvider.close() }
+                    runCatching { eglRenderer?.close() }
+                    runCatching { inputSurface?.release() }
+                    runCatching { slotA.bitmap.recycle() }
+                    runCatching { slotB.bitmap.recycle() }
+                    runCatching { videoEncoder?.stop() }
+                    runCatching { videoEncoder?.release() }
+                    runCatching { audioEncoder?.stop() }
+                    runCatching { audioEncoder?.release() }
+                    runCatching { muxer.release() }
                 }
             }
-
-            muxSession.finish(signalSurfaceEos = true)
         } finally {
-            runCatching { mediaProvider.close() }
-            runCatching { eglRenderer?.close() }
-            runCatching { inputSurface?.release() }
-            runCatching { frameBitmap.recycle() }
-            runCatching { videoEncoder?.stop() }
-            runCatching { videoEncoder?.release() }
-            runCatching { audioEncoder?.stop() }
-            runCatching { audioEncoder?.release() }
-            runCatching { muxer.release() }
+            runCatching { eglDispatcher.close() }
         }
     }
 
@@ -327,13 +415,14 @@ class FastMp4Exporter(private val context: Context) {
             }
             val semiPlanar = chosenColorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
 
-            val videoFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, chosenColorFormat)
-                setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-                setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-            }
-            encoder.configure(videoFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            configureFastVideoEncoder(
+                encoder = encoder,
+                width = width,
+                height = height,
+                colorFormat = chosenColorFormat,
+                bitrate = bitrate,
+                fps = fps
+            )
             encoder.start()
 
             audioEncoder = createStartedAacEncoder()
@@ -673,7 +762,8 @@ class FastMp4Exporter(private val context: Context) {
             durationSec = totalDurationSec,
             aspectRatioId = request.aspectRatio.id,
             createdAtMs = System.currentTimeMillis(),
-            fileSizeBytes = sizeBytes
+            fileSizeBytes = sizeBytes,
+            qualityLabel = "${request.quality.shortLabelBn} · ${request.speedMode.fps} FPS"
         )
     }
 

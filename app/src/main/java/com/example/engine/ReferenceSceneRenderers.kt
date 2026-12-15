@@ -125,7 +125,8 @@ internal object ReferenceSceneRenderers {
             if (isLandscapeOnPortrait) {
                 // Crisp editorial framed card in center (exact style of Reference Video 12!)
                 val cardW = w * 0.92f
-                val cardH = (cardW / bmpRatio).coerceIn(box.height() * 0.42f, box.height() * 0.72f)
+                val safeBoxH = box.height().coerceAtLeast(10f)
+                val cardH = (cardW / bmpRatio).coerceIn(safeBoxH * 0.42f, safeBoxH * 0.72f)
                 val frameRect = RectF(
                     (w - cardW) / 2f,
                     box.centerY() - cardH / 2f,
@@ -526,10 +527,11 @@ internal object ReferenceSceneRenderers {
         // Warm atmospheric candle glow
         val cx = box.centerX()
         val cy = box.centerY() - 68f * u
+        val glowRadius = (240f * u).coerceAtLeast(1f)
         val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(cx, cy, 240f * u, Color.argb(90, 251, 191, 36), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            shader = RadialGradient(cx, cy, glowRadius, Color.argb(90, 251, 191, 36), Color.TRANSPARENT, Shader.TileMode.CLAMP)
         }
-        canvas.drawCircle(cx, cy, 240f * u, glow)
+        canvas.drawCircle(cx, cy, glowRadius, glow)
 
         val prop = if (recipe.primaryProp != VisualPropId.NONE) recipe.primaryProp else VisualPropId.MEMORIAL_CANDLE
         UniversalPropArtist.drawProp(canvas, prop, cx, cy, 1.35f * u, t, palette.accent, palette.secondaryAccent)

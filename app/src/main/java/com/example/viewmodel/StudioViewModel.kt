@@ -20,6 +20,7 @@ import com.example.model.MediaAutoEditMode
 import com.example.model.OverlayVideoConfig
 import com.example.model.RenderProgressState
 import com.example.model.RenderQuality
+import com.example.model.RenderSpeedMode
 import com.example.model.SceneVisualType
 import com.example.model.StudioTemplate
 import com.example.model.UserMediaItem
@@ -51,6 +52,7 @@ data class StudioUiState(
     val resolvedCategory: VideoCategory = VideoCategory.POLITICS,
     val aspectRatio: AspectRatio = AspectRatio.PORTRAIT_9_16,
     val renderQuality: RenderQuality = RenderQuality.P480_FAST,
+    val renderSpeedMode: RenderSpeedMode = RenderSpeedMode.FAST_20,
     val scenes: List<VideoScene> = emptyList(),
     val totalDurationSec: Float = 37f,
     val currentTimeSec: Float = 0f,
@@ -526,7 +528,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun seekTo(sec: Float) {
-        val clamped = sec.coerceIn(0f, _uiState.value.totalDurationSec)
+        val clamped = sec.coerceIn(0f, _uiState.value.totalDurationSec.coerceAtLeast(0.1f))
         val wasPlaying = _uiState.value.isPlaying
         if (wasPlaying) stopPlayback()
         _uiState.update { it.copy(currentTimeSec = clamped) }
@@ -600,6 +602,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         cachedPreviewPcm
     }
 
+    fun selectRenderSpeedMode(mode: RenderSpeedMode) {
+        _uiState.update { it.copy(renderSpeedMode = mode) }
+    }
+
     // ---- Ultra-Fast Low-RAM Hardware MP4 Rendering ----
 
     fun startMp4Render() {
@@ -618,10 +624,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         cachedBgmUri = null
         previewAudioDirty = true
 
+        val qualityBadge = "${state.renderQuality.shortLabelBn} · ${state.renderSpeedMode.fps} FPS · ${state.aspectRatio.label}"
+
         renderJob?.cancel()
         renderJob = viewModelScope.launch {
             _uiState.update {
-                it.copy(renderState = RenderProgressState.Preparing("দ্রুত রেন্ডার শুরু হচ্ছে..."))
+                it.copy(renderState = RenderProgressState.Preparing("$qualityBadge প্রস্তুত হচ্ছে..."))
             }
             try {
                 val request = FastMp4Exporter.ExportRequest(
@@ -630,6 +638,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     category = state.resolvedCategory,
                     aspectRatio = state.aspectRatio,
                     quality = state.renderQuality,
+                    speedMode = state.renderSpeedMode,
                     branding = state.branding,
                     logoBitmap = state.logoBitmap,
                     audioMix = state.audioMix,
@@ -645,7 +654,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                                 progress = progress,
                                 currentFrame = frame,
                                 totalFrames = totalFrames,
-                                stageLabel = stage
+                                stageLabel = stage,
+                                qualityBadge = qualityBadge
                             )
                         )
                     }

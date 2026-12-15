@@ -707,7 +707,8 @@ internal object ExtraSceneRenderers {
             .ifBlank { activeHeadline }
 
         val topMargin = 24f * u
-        val boxH = (118f * u).coerceIn(52f, h * 0.135f)
+        val maxBoxH = (h * 0.135f).coerceAtLeast(16f)
+        val boxH = (118f * u).coerceIn(min(52f, maxBoxH), maxBoxH)
         val boxRect = RectF(w * 0.04f, topMargin, w * 0.96f, topMargin + boxH)
 
         when (branding.headlineBoxStyle) {
@@ -738,10 +739,10 @@ internal object ExtraSceneRenderers {
                 val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(dotAlpha, 239, 68, 68) }
                 canvas.drawCircle(boxRect.left + 40f * u, boxRect.centerY(), 11f * u, dotPaint)
 
-                val headPaint = createTextPaint(headlineFont, (38f * u).coerceIn(18f, 44f), Color.WHITE, Paint.Align.CENTER)
+                val headPaint = createTextPaint(headlineFont, (38f * u).coerceIn(10f, 44f), Color.WHITE, Paint.Align.CENTER)
                 drawWrappedCenteredText(
                     canvas, text, boxRect.centerX() + 18f * u, boxRect.centerY(),
-                    boxRect.width() - 96f * u, headPaint, maxLines = 2
+                    (boxRect.width() - 96f * u).coerceAtLeast(40f), headPaint, maxLines = 2
                 )
             }
 
@@ -765,10 +766,10 @@ internal object ExtraSceneRenderers {
                 val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFB91C1C.toInt() }
                 val tagRect = RectF(boxRect.left + 20f * u, boxRect.top + 18f * u, boxRect.left + 152f * u, boxRect.top + 48f * u)
                 canvas.drawRoundRect(tagRect, 6f * u, 6f * u, tagPaint)
-                val tagTxt = createTextPaint(bodyFont, (20f * u).coerceIn(11f, 24f), Color.WHITE).apply { isFakeBoldText = true }
+                val tagTxt = createTextPaint(bodyFont, (20f * u).coerceIn(8f, 24f), Color.WHITE).apply { isFakeBoldText = true }
                 canvas.drawText("প্রধান সংবাদ", tagRect.centerX(), tagRect.centerY() + tagTxt.textSize * 0.34f, tagTxt)
 
-                val inkPaint = createTextPaint(headlineFont, (38f * u).coerceIn(18f, 44f), 0xFF111827.toInt(), Paint.Align.CENTER)
+                val inkPaint = createTextPaint(headlineFont, (38f * u).coerceIn(10f, 44f), 0xFF111827.toInt(), Paint.Align.CENTER)
                 drawWrappedCenteredText(
                     canvas, text, boxRect.centerX() + 34f * u, boxRect.centerY() + 6f * u,
                     boxRect.width() - 185f * u, inkPaint, maxLines = 2
@@ -795,7 +796,8 @@ internal object ExtraSceneRenderers {
     ): Float {
         if (!branding.showBreakingTicker) return 0f
         val u = min(w, h) / 1000f
-        val tickerH = (76f * u).coerceIn(36f, h * 0.082f)
+        val maxTickerH = (h * 0.082f).coerceAtLeast(12f)
+        val tickerH = (76f * u).coerceIn(min(36f, maxTickerH), maxTickerH)
         val top = h - tickerH
         val barRect = RectF(0f, top, w, h)
 
@@ -814,10 +816,10 @@ internal object ExtraSceneRenderers {
         val loopSegment = "$rawTicker     ●     "
 
         val badgeLabel = branding.breakingLabel.trim().ifBlank { "ব্রেকিং নিউজ" }
-        val badgeTextPaint = createTextPaint(headlineFont, (28f * u).coerceIn(14f, 34f), Color.WHITE, Paint.Align.CENTER)
+        val badgeTextPaint = createTextPaint(headlineFont, (28f * u).coerceIn(9f, 34f), Color.WHITE, Paint.Align.CENTER)
         val badgeW = (badgeTextPaint.measureText(badgeLabel) + 46f * u).coerceIn(w * 0.22f, w * 0.42f)
 
-        val scrollPaint = createTextPaint(bodyFont, (30f * u).coerceIn(15f, 36f), 0xFFF8FAFC.toInt(), Paint.Align.LEFT).apply {
+        val scrollPaint = createTextPaint(bodyFont, (30f * u).coerceIn(10f, 36f), 0xFFF8FAFC.toInt(), Paint.Align.LEFT).apply {
             isFakeBoldText = true
         }
         val segmentW = scrollPaint.measureText(loopSegment).coerceAtLeast(200f)

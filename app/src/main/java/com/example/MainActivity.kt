@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,7 +70,11 @@ fun AutoCutStudioApp(
 
     // Two primary screens mirroring Screenshot 2 (Home Hub) & Screenshot 3 (Pro Video Editor)
     var isEditorOpen by rememberSaveable { mutableStateOf(false) }
-    var activeEditorTool by rememberSaveable { mutableStateOf(EditorToolTab.CLIPS) }
+    var activeEditorToolIndex by rememberSaveable { mutableIntStateOf(0) }
+    val activeEditorTool = EditorToolTab.entries.getOrElse(activeEditorToolIndex) { EditorToolTab.CLIPS }
+    fun selectEditorTool(tab: EditorToolTab) {
+        activeEditorToolIndex = tab.ordinal
+    }
     var showGuideDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.statusMessage) {
@@ -79,7 +84,7 @@ fun AutoCutStudioApp(
         }
     }
 
-    // Zero-permission SAF & Photo Picker launchers
+    // Zero-permission SAF & Photo Picker launchers (with safe SAF fallbacks for all devices/emulators)
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.importVoiceoverAudio(it) }
     }
@@ -95,12 +100,23 @@ fun AutoCutStudioApp(
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let { viewModel.uploadDefaultLogo(it) }
     }
+    val logoFallbackPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.uploadDefaultLogo(it) }
+    }
     val userMediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(15)) { uris ->
         if (uris.isNotEmpty()) {
             viewModel.importUserMedia(uris)
         }
     }
+    val userMediaFallbackPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.importUserMedia(uris)
+        }
+    }
     val overlayVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let { viewModel.importOverlayVideo(it) }
+    }
+    val overlayVideoFallbackPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.importOverlayVideo(it) }
     }
 
@@ -153,36 +169,37 @@ fun AutoCutStudioApp(
                     state = state,
                     onNewVideo = {
                         viewModel.startNewProject()
-                        activeEditorTool = EditorToolTab.CLIPS
+                        selectEditorTool(EditorToolTab.CLIPS)
                         isEditorOpen = true
                     },
                     onDocReel = {
                         viewModel.startDocReelMode()
-                        activeEditorTool = EditorToolTab.SRT
+                        selectEditorTool(EditorToolTab.SRT)
                         isEditorOpen = true
                     },
                     onSampleReel = {
                         viewModel.loadDemoPreset(0)
-                        activeEditorTool = EditorToolTab.CLIPS
+                        selectEditorTool(EditorToolTab.CLIPS)
                         isEditorOpen = true
                     },
                     onOpenExplainerStudio = {
-                        val explainerTpl = StudioTemplateCatalog.templates.first { it.id == "eli5_explainer_2d" }
+                        val explainerTpl = StudioTemplateCatalog.templates.firstOrNull { it.id == "eli5_explainer_2d" }
+                            ?: StudioTemplateCatalog.templates.first()
                         viewModel.applyTemplate(explainerTpl)
-                        activeEditorTool = EditorToolTab.CLIPS
+                        selectEditorTool(EditorToolTab.CLIPS)
                         isEditorOpen = true
                     },
                     onSelectTemplate = { tpl ->
                         viewModel.applyTemplate(tpl)
-                        activeEditorTool = EditorToolTab.CLIPS
+                        selectEditorTool(EditorToolTab.CLIPS)
                         isEditorOpen = true
                     },
                     onResumeCurrentDraft = {
-                        activeEditorTool = EditorToolTab.CLIPS
+                        selectEditorTool(EditorToolTab.CLIPS)
                         isEditorOpen = true
                     },
                     onOpenLogoSettings = {
-                        activeEditorTool = EditorToolTab.LOGO
+                        selectEditorTool(EditorToolTab.LOGO)
                         isEditorOpen = true
                     },
                     onOpenGuide = { showGuideDialog = true },
@@ -196,36 +213,50 @@ fun AutoCutStudioApp(
                     state = state,
                     mediaProvider = viewModel.previewMediaProvider,
                     activeTool = activeEditorTool,
-                    onSelectTool = { activeEditorTool = it },
+                    onSelectTool = { selectEditorTool(it) },
                     onBackToHome = {
                         if (state.isPlaying) viewModel.togglePlayback()
                         isEditorOpen = false
                     },
-                    onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
+                    onPickAudio = { runCatching { audioPicker.launch(arrayOf("audio/*")) } },
                     onRemoveAudio = { viewModel.removeVoiceoverAudio() },
-                    onPickCustomBgm = { customBgmPicker.launch(arrayOf("audio/*")) },
+                    onPickCustomBgm = { runCatching { customBgmPicker.launch(arrayOf("audio/*")) } },
                     onRemoveCustomBgm = { viewModel.removeCustomBgm() },
                     onPickTranscriptFile = {
-                        scriptPicker.launch(
-                            arrayOf("text/*", "application/json", "application/x-subrip", "application/octet-stream")
-                        )
+                        runCatching {
+                            scriptPicker.launch(
+                                arrayOf("text/*", "application/json", "application/x-subrip", "application/octet-stream")
+                            )
+                        }
                     },
                     onApplyScriptText = { text, forceSrt -> viewModel.applyScriptOrSubtitleText(text, forceSrt) },
-                    onExportSrt = { srtSaver.launch("autocut_subtitles.srt") },
+                    onExportSrt = { runCatching { srtSaver.launch("autocut_subtitles.srt") } },
                     onLoadDemo = { viewModel.loadDemoPreset(it) },
                     onDocReelMode = { viewModel.startDocReelMode() },
                     onPickUserMedia = {
-                        userMediaPicker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                        )
+                        runCatching {
+                            userMediaPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                            )
+                        }.onFailure {
+                            runCatching {
+                                userMediaFallbackPicker.launch(arrayOf("image/*", "video/*"))
+                            }
+                        }
                     },
                     onRemoveUserMedia = { viewModel.removeUserMediaItem(it) },
                     onClearAllUserMedia = { viewModel.clearAllUserMedia() },
                     onSelectMediaMode = { viewModel.setMediaAutoEditMode(it) },
                     onPickOverlayVideo = {
-                        overlayVideoPicker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                        )
+                        runCatching {
+                            overlayVideoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                            )
+                        }.onFailure {
+                            runCatching {
+                                overlayVideoFallbackPicker.launch(arrayOf("video/*"))
+                            }
+                        }
                     },
                     onRemoveOverlayVideo = { viewModel.removeOverlayVideo() },
                     onToggleOverlayEnabled = { on -> viewModel.updateOverlayConfig { it.copy(enabled = on) } },
@@ -234,6 +265,7 @@ fun AutoCutStudioApp(
                     onSelectCategory = { viewModel.selectCategory(it) },
                     onSelectAspectRatio = { viewModel.selectAspectRatio(it) },
                     onSelectQuality = { viewModel.selectRenderQuality(it) },
+                    onSelectSpeedMode = { viewModel.selectRenderSpeedMode(it) },
                     onSelectBgm = { style -> viewModel.updateAudioMix { it.copy(bgmStyle = style) } },
                     onBgmVolumeChange = { vol -> viewModel.updateAudioMix { it.copy(bgmVolume = vol) } },
                     onToggleDucking = { on -> viewModel.updateAudioMix { it.copy(autoDucking = on) } },
@@ -241,9 +273,15 @@ fun AutoCutStudioApp(
                     onToggleSfx = { on -> viewModel.updateAudioMix { it.copy(sfxEnabled = on) } },
                     onUpdateBranding = { viewModel.updateBranding(it) },
                     onPickLogo = {
-                        logoPicker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
+                        runCatching {
+                            logoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }.onFailure {
+                            runCatching {
+                                logoFallbackPicker.launch(arrayOf("image/*"))
+                            }
+                        }
                     },
                     onRemoveLogo = { viewModel.removeDefaultLogo() },
                     onChangeSceneVisualType = { id, vt -> viewModel.updateSceneVisualType(id, vt) },
