@@ -1,0 +1,6 @@
+{
+  "name": "AutoCut Studio",
+  "description": "Offline Bengali & universal auto motion-graphics video editor with SRT/JSON sync, procedural BGM/SFX, auto audio ducking, branding logo, and fast MP4 rendering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

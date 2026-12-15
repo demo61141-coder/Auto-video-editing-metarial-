@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>news_animation</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{position:fixed;left:0;top:0;transform-origin:0 0}
+#o{position:fixed;inset:0;background:#10151c;color:#fff;display:flex;align-items:center;justify-content:center;font:700 44px "Noto Sans Bengali","Hind Siliguri","Kalpurush",sans-serif;text-align:center;z-index:2}
+</style></head><body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<div id="o">Loading…</div>
+<script>
+// ===== IMAGES CONFIG (replace URLs later if needed) =====
+const IMAGES={
+ pk:"https://upload.wikimedia.org/wikipedia/commons/3/32/Flag_of_Pakistan.svg",
+ bd:"https://upload.wikimedia.org/wikipedia/commons/f/f9/Flag_of_Bangladesh.svg",
+ cn:"https://upload.wikimedia.org/wikipedia/commons/f/fa/Flag_of_the_People%27s_Republic_of_China.svg"
+};
+const FONT='"Noto Sans Bengali","Hind Siliguri","Kalpurush",sans-serif';
+const c=document.getElementById('c'),x=c.getContext('2d'),W=1080,H=1920,o=document.getElementById('o');
+const IM={};
+function loadImgs(){return Promise.all(Object.keys(IMAGES).map(k=>new Promise(r=>{
+ const i=new Image();i.crossOrigin="anonymous";const tm=setTimeout(r,4000);
+ i.onload=()=>{if(i.naturalWidth)IM[k]=i;clearTimeout(tm);r()};
+ i.onerror=()=>{clearTimeout(tm);r()};i.src=IMAGES[k]})))}
+function fit(){const s=Math.min(innerWidth/W,innerHeight/H);c.style.transform=`translate(${(innerWidth-W*s)/2}px,${(innerHeight-H*s)/2}px) scale(${s})`}
+addEventListener('resize',fit);fit();
+
+// ===== helpers =====
+const cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),
+ez=v=>1-Math.pow(1-cl(v),3),
+io=v=>{v=cl(v);return v<.5?4*v*v*v:1-Math.pow(-2*v+2,3)/2},
+bk=v=>{v=cl(v);const s=1.7;return 1+(s+1)*Math.pow(v-1,3)+s*Math.pow(v-1,2)},
+ph=(t,s,d=.5)=>(t-s)/d,
+BN=n=>String(n).replace(/\d/g,d=>"০১২৩৪৫৬৭৮৯"[d]);
+function T(s,px,py,sz,col,op={}){const ls=[].concat(s);x.save();x.globalAlpha=op.a==null?1:op.a;x.translate(px,py);
+ if(op.r)x.rotate(op.r);if(op.s!=null)x.scale(op.s,op.s);
+ x.font=`${op.w||800} ${sz}px ${FONT}`;x.textAlign='center';x.textBaseline='middle';
+ ls.forEach((l,i)=>{const y=(i-(ls.length-1)/2)*sz*1.3;
+  if(op.st){x.lineWidth=op.st;x.strokeStyle=op.sc||'#000';x.lineJoin='round';x.strokeText(l,0,y)}
+  x.fillStyle=col;x.fillText(l,0,y)});x.restore()}
+function R(px,py,w,h,r,f,op={}){x.save();x.globalAlpha=op.a==null?1:op.a;x.beginPath();x.roundRect(px,py,w,h,r);
+ if(f){x.fillStyle=f;x.fill()}if(op.sc){x.lineWidth=op.lw||6;x.strokeStyle=op.sc;x.stroke()}x.restore()}
+function BG(a,b){const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,a);g.addColorStop(1,b);x.fillStyle=g;x.fillRect(0,0,W,H)}
+function circles(n,sx,sy,r){x.fillStyle='rgba(255,255,255,.05)';for(let i=0;i<n;i++){x.beginPath();x.arc(100+i*sx,300+i*sy,r+i*12,0,7);x.fill()}}
+let cam={z:1,x:0,y:0};
+function CM(t,d,z0,z1,x0,x1,y0,y1){const p=io(t/d);cam={z:z0+(z1-z0)*p,x:x0+(x1-x0)*p,y:y0+(y1-y0)*p}}
+function L(k,fn){x.save();x.translate(W/2-cam.x*k,H/2-cam.y*k);const z=1+(cam.z-1)*k;x.scale(z,z);x.translate(-W/2,-H/2);fn();x.restore()}
+function star(cx,cy,r,col){x.fillStyle=col;x.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i%2?r*.4:r;x.lineTo(cx+Math.cos(a)*q,cy+Math.sin(a)*q)}x.closePath();x.fill()}
+function F(k,px,py,w,h,t){const by=Math.sin(t*3+px)*8;x.save();x.translate(px,py+by);x.rotate(Math.sin(t*2+px)*.03);
+ x.beginPath();x.roundRect(-w/2,-h/2,w,h,14);x.clip();
+ if(IM[k])x.drawImage(IM[k],-w/2,-h/2,w,h);
+ else if(k=='bd'){x.fillStyle='#006a4e';x.fillRect(-w/2,-h/2,w,h);x.fillStyle='#f42a41';x.beginPath();x.arc(-w*.05,0,h*.3,0,7);x.fill()}
+ else if(k=='pk'){x.fillStyle='#01411c';x.fillRect(-w/2,-h/2,w,h);x.fillStyle='#fff';x.fillRect(-w/2,-h/2,w*.25,h);
+  x.beginPath();x.arc(w*.05,0,h*.28,0,7);x.fill();x.fillStyle='#01411c';x.beginPath();x.arc(w*.1,-h*.04,h*.24,0,7);x.fill();star(w*.15,-h*.12,h*.1,'#fff')}
+ else{x.fillStyle='#de2910';x.fillRect(-w/2,-h/2,w,h);star(-w*.3,-h*.22,h*.22,'#ffde00')}
+ x.lineWidth=12;x.strokeStyle='#fff';x.stroke();x.restore()}
+
+// ===== icons =====
+function ic(i,px,py,s){x.save();x.translate(px,py);x.scale(s,s);x.fillStyle='#ffd166';x.strokeStyle='#ffd166';x.lineWidth=8;
+ if(i==0){x.beginPath();x.moveTo(0,-45);x.lineTo(38,-30);x.lineTo(34,10);x.quadraticCurveTo(25,38,0,50);x.quadraticCurveTo(-25,38,-34,10);x.lineTo(-38,-30);x.closePath();x.fill()}
+ else if(i==1){x.beginPath();x.arc(0,0,42,0,7);x.stroke();x.fillRect(-4,-24,8,48);x.fillRect(-18,-4,36,8)}
+ else if(i==2){x.fillRect(-42,-30,38,60);x.fillRect(4,-30,38,60)}
+ else{x.beginPath();x.arc(0,10,38,Math.PI,0);x.fill();x.fillRect(-44,14,88,14);x.fillRect(-3,-45,6,20)}
+ x.restore()}
+function bld(px,py,col){x.save();x.translate(px,py);x.fillStyle=col;x.beginPath();x.arc(0,-250,110,Math.PI,0);x.fill();x.fillRect(-8,-380,16,40);
+ x.fillRect(-300,-200,600,40);x.fillRect(-340,-160,680,30);x.fillStyle='rgba(255,255,255,.9)';
+ for(let i=-4;i<=4;i++)x.fillRect(i*65-14,-130,28,180);x.fillStyle=col;x.fillRect(-360,50,720,40);x.fillRect(-400,90,800,30);x.restore()}
+function ship(px,py,s){x.save();x.translate(px,py);x.scale(s,s);x.fillStyle='#f4a259';x.beginPath();x.moveTo(-170,0);x.lineTo(190,0);x.lineTo(140,70);x.lineTo(-120,70);x.fill();
+ ['#e76f51','#2a9d8f','#e9c46a'].forEach((q,i)=>{x.fillStyle=q;x.fillRect(-140+i*85,-60,75,60)});x.fillStyle='#fff';x.fillRect(100,-80,70,80);x.restore()}
+function plane(px,py,r,s){x.save();x.translate(px,py);x.rotate(r);x.scale(s,s);x.fillStyle='#fff';x.beginPath();x.ellipse(0,0,120,22,0,0,7);x.fill();
+ x.beginPath();x.moveTo(-10,0);x.lineTo(-60,-90);x.lineTo(-30,-90);x.lineTo(40,0);x.lineTo(-30,90);x.lineTo(-60,90);x.fill();
+ x.beginPath();x.moveTo(-110,0);x.lineTo(-135,-45);x.lineTo(-115,-45);x.lineTo(-80,0);x.fill();x.restore()}
+function cap(px,py,s){x.save();x.translate(px,py);x.scale(s,s);x.fillStyle='#fff';x.beginPath();x.moveTo(0,-60);x.lineTo(150,0);x.lineTo(0,60);x.lineTo(-150,0);x.fill();
+ x.fillStyle='#ffd166';x.beginPath();x.moveTo(-80,35);x.lineTo(-80,100);x.quadraticCurveTo(0,140,80,100);x.lineTo(80,35);x.lineTo(0,70);x.fill();
+ x.fillRect(138,0,10,90);x.beginPath();x.arc(143,95,14,0,7);x.fill();x.restore()}
+function gear(px,py,r,rot,col){x.save();x.translate(px,py);x.rotate(rot);x.fillStyle=col;
+ for(let i=0;i<8;i++){x.rotate(Math.PI/4);x.fillRect(-r*.14,-r*1.2,r*.28,r*.4)}
+ x.beginPath();x.arc(0,0,r,0,7);x.fill();x.fillStyle='#0d5f69';x.beginPath();x.arc(0,0,r*.4,0,7);x.fill();x.restore()}
+function tent(px,py,col){x.fillStyle=col;x.beginPath();x.moveTo(px-90,py);x.lineTo(px,py-150);x.lineTo(px+90,py);x.fill();
+ x.fillStyle='rgba(0,0,0,.3)';x.beginPath();x.moveTo(px-25,py);x.lineTo(px,py-60);x.lineTo(px+25,py);x.fill()}
+function house(px,py){x.fillStyle='#e9c46a';x.fillRect(px-90,py-110,180,110);x.fillStyle='#e76f51';x.beginPath();x.moveTo(px-115,py-110);x.lineTo(px,py-210);x.lineTo(px+115,py-110);x.fill();
+ x.fillStyle='#264653';x.fillRect(px-25,py-70,50,70)}
+function env(px,py,s,col){x.save();x.translate(px,py);x.scale(s,s);R(-170,-110,340,220,18,'#fff');x.fillStyle=col;
+ x.beginPath();x.moveTo(-170,-110);x.lineTo(0,10);x.lineTo(170,-110);x.closePath();x.fill();x.restore()}
+function doc(px,py,s){x.save();x.translate(px,py);x.scale(s,s);R(-34,-44,68,88,8,'#fff');x.fillStyle='#b185db';for(let i=0;i<3;i++)x.fillRect(-20,-24+i*22,40,8);x.restore()}
+
+// ===== scenes (t = local seconds, d = scene duration) =====
+function s0(t,d){BG('#062b21','#0f5c43');CM(t,d,1,1.12,0,0,-40,40);
+ L(.3,()=>circles(5,210,330,150));
+ L(.7,()=>{const a=ez(ph(t,.2,.9)),b=ez(ph(t,.4,.9));
+  F('pk',270-(1-a)*500,830,380,250,t);F('bd',810+(1-b)*500,830,380,250,t);
+  T('পাকিস্তান',270,1010,56,'#fff',{a});T('বাংলাদেশ',810,1010,56,'#fff',{a:b});
+  x.strokeStyle='#ffd166';x.lineWidth=10;x.lineCap='round';x.beginPath();x.moveTo(475,830);x.lineTo(475+130*ez(ph(t,1.2,.8)),830);x.stroke()});
+ L(1,()=>{
+  T('আগ্রহ',540,430,170,'#ffd166',{s:bk(ph(t,.5,.5)),st:10,sc:'#062b21'});
+  T('প্রকাশ',540,610,170,'#fff',{s:bk(ph(t,1,.5)),st:10,sc:'#062b21'});
+  [['প্রতিরক্ষা',2],['বাণিজ্য',3.2],['শিক্ষা',4.1],['সংসদীয়',5]].forEach(([n,t0],i)=>{
+   const cx=300+(i%2)*480,cy=1260+Math.floor(i/2)*230,s=bk(ph(t,t0,.5));
+   x.save();x.translate(cx,cy);x.scale(s,s);R(-215,-90,430,180,40,'#0b3a2c',{sc:'#ffd166',lw:6});ic(i,-130,0,.9);T(n,45,0,62,'#fff');x.restore()})})}
+
+function s1(t,d){BG('#101a33','#26407a');CM(t,d,1,1.15,-80,80,0,-30);
+ L(.25,()=>{x.globalAlpha=.25;x.fillStyle='#f4d58d';x.beginPath();x.arc(850,330,130,0,7);x.fill();x.globalAlpha=1});
+ L(.5,()=>{x.fillStyle='#1b2a52';x.beginPath();x.moveTo(-200,1000);x.lineTo(300,700);x.lineTo(700,980);x.lineTo(1000,760);x.lineTo(1300,1000);x.lineTo(1300,1300);x.lineTo(-200,1300);x.fill()});
+ L(.8,()=>bld(540,1040,'#e9d8a6'));
+ L(1,()=>{
+  const p=bk(ph(t,.3,.5)),q=bk(ph(t,1.3,.5)),w=bk(ph(t,.8,.5));
+  x.save();x.translate(290,250);x.scale(p,p);x.fillStyle='#ffd166';x.beginPath();x.arc(0,-10,34,0,7);x.fill();x.beginPath();x.moveTo(-26,10);x.lineTo(26,10);x.lineTo(0,60);x.fill();x.restore();
+  T('ইসলামাবাদ',590,250,110,'#fff',{s:p,st:8,sc:'#101a33'});
+  x.save();x.translate(540,410);x.scale(q,q);R(-330,-60,660,120,60,'#ffd166');T('প্রেসিডেন্ট ভবন',0,0,68,'#101a33');x.restore();
+  x.save();x.translate(900,120);x.scale(w,w);R(-130,-50,260,100,24,'#fff');T('বুধবার',0,0,54,'#101a33');x.restore()});
+ const a=ez(ph(t,3,.7)),b=ez(ph(t,4.5,.7));
+ R(40-900*(1-a),1440,860,230,36,'#006a4e',{sc:'#fff',lw:5});F('bd',150-900*(1-a),1555,150,100,t);
+ T(['স্পিকার','হাফিজ উদ্দিন আহমদ'],540-900*(1-a),1555,56,'#fff');
+ R(180+900*(1-b),1700,860,200,36,'#01411c',{sc:'#fff',lw:5});F('pk',930+900*(1-b),1800,150,100,t);
+ T(['প্রেসিডেন্ট','আসিফ আলী জারদারি'],560+900*(1-b),1800,52,'#fff');
+ T('বৈঠক',540,1290,130,'#ffd166',{s:bk(ph(t,5.8,.5)),st:8,sc:'#101a33'})}
+
+function s2(t,d){BG('#2a1740','#5b2a6e');CM(t,d,1.18,1,0,0,30,0);
+ L(.3,()=>{for(let i=0;i<6;i++)R(80+i*170,200+(i%3)*500,120,160,12,'rgba(255,255,255,.05)')});
+ L(1,()=>{const n=Math.round(26*io(ph(t,.5,2)));
+  T('আলোচনাধীন',540,420,76,'#f9c74f',{a:cl(ph(t,.2,.4))});
+  T(BN(n),540,720,420,'#fff',{st:14,sc:'#2a1740',s:1+(n<26?.04*Math.sin(t*10):0)});
+  T('সমঝোতা স্মারক',540,1020,118,'#f9c74f',{s:bk(ph(t,1,.5)),st:8,sc:'#2a1740'});
+  for(let i=0;i<n;i++){doc(100+(i%9)*110+0,1210+Math.floor(i/9)*125,1)}
+  const st=bk(ph(t,4.2,.4));
+  x.save();x.translate(540,1330);x.rotate(-.16);x.scale(st,st);R(-260,-90,520,180,24,'rgba(42,23,64,.9)',{sc:'#ff6b6b',lw:14});T('চূড়ান্ত',0,0,130,'#ff6b6b');x.restore();
+  const g=ez(ph(t,5.4,1));F('pk',250,150,170,110,t);F('bd',830,150,170,110,t);
+  x.strokeStyle='#f9c74f';x.lineWidth=6+26*g;x.lineCap='round';x.beginPath();x.moveTo(360,150);x.lineTo(360+360*g,150);x.stroke();
+  T('সম্পর্ক জোরদার',540,1700,100,'#fff',{s:bk(ph(t,5.6,.5)),st:8,sc:'#2a1740'})})}
+
+function s3(t,d){BG('#08333f','#0e6b75');CM(t,d,1.05,1.1,0,0,0,0);
+ const cx=io(ph(t,3,.8))*1080+io(ph(t,6.4,.8))*1080;
+ L(.3,()=>{x.translate(-cx*.3,0);circles(8,330,260,140)});
+ L(1,()=>{x.translate(-cx,0);
+  // panel 0: sea + air
+  x.fillStyle='#1d8fa3';x.beginPath();x.moveTo(0,1200);for(let i=0;i<=1080;i+=40)x.lineTo(i,1200+Math.sin(i/90+t*3)*18);x.lineTo(1080,1560);x.lineTo(0,1560);x.fill();
+  const u=io(t/3.2);ship(170+700*u,1130+Math.sin(t*3)*8,1.1);plane(150+800*u,760-170*Math.sin(Math.PI*cl(t/3.2)),-.2,1);
+  T(['সরাসরি যোগাযোগ','বৃদ্ধি'],540,250,100,'#fff',{s:bk(ph(t,.2,.5))});
+  x.fillStyle='#ffd166';x.beginPath();x.moveTo(540,400);x.lineTo(610,490);x.lineTo(570,490);x.lineTo(570,540);x.lineTo(510,540);x.lineTo(510,490);x.lineTo(470,490);x.fill();
+  T('সমুদ্র',270,1400,100,'#fff',{a:cl(ph(t,.6,.4))});T('বিমান',810,930,100,'#fff',{a:cl(ph(t,1.2,.4))});
+  // panel 1: scholarship
+  const p=t-3;cap(1620,430+Math.sin(p*3)*12,1.2);
+  T(BN(Math.round(500*ez(ph(p,.5,1.2)))),1620,830,400,'#fff',{st:12,sc:'#08333f',a:cl(ph(p,0,.3))});
+  T('পূর্ণ বৃত্তি',1620,1130,130,'#ffd166',{s:bk(ph(p,1.2,.5))});
+  T('বাংলাদেশি শিক্ষার্থী',1620,1310,80,'#fff',{a:cl(ph(p,2,.5))});
+  // panel 2: sugar mill
+  const q=t-6.4;x.fillStyle='#f4a261';x.fillRect(2400,900,600,330);x.fillStyle='#e76f51';
+  x.beginPath();x.moveTo(2400,900);for(let i=0;i<4;i++){x.lineTo(2400+i*150+75,820);x.lineTo(2400+i*150+150,900)}x.fill();
+  x.fillStyle='#264653';x.fillRect(2850,640,80,260);for(let i=0;i<3;i++)x.fillRect(2440+i*180,1000,110,110);
+  T(['চিনিকল','সংস্কার'],2700,300,130,'#fff',{s:bk(ph(q,.2,.5))});
+  gear(2560,1450,120,q*1.2,'#ffd166');gear(2755,1520,80,-q*1.8+.4,'#e9c46a');
+  T('কারিগরি সহায়তা',2700,1730,90,'#fff',{s:bk(ph(q,1,.5))})})}
+
+function s4(t,d){BG('#1d2a38','#3f566e');CM(t,d,1,1.1,0,0,0,-30);
+ L(.3,()=>circles(5,250,350,170));
+ L(1,()=>{
+  const aA=1-ez(ph(t,4,.5));
+  if(aA>0){x.save();x.globalAlpha=aA;x.translate(-250*(1-aA),0);
+   T(['রোহিঙ্গা','প্রত্যাবাসন'],540,430,150,'#fff',{s:bk(ph(t,.3,.5))});
+   tent(130,1180,'#8ecae6');tent(310,1180,'#a8dadc');house(880,1180);
+   x.setLineDash([26,18]);x.lineDashOffset=-t*50;x.strokeStyle='#ffd166';x.lineWidth=10;x.beginPath();x.moveTo(420,1090);x.lineTo(730,1090);x.stroke();x.setLineDash([]);
+   x.fillStyle='#fff';for(let i=0;i<5;i++){const w=(t*.3+i/5)%1;x.beginPath();x.arc(430+290*w,1060,13,0,7);x.fill()}
+   T('সমর্থন পুনর্ব্যক্ত',540,1450,95,'#ffd166',{s:bk(ph(t,2.2,.5))});x.restore()}
+  const bB=ez(ph(t,4.3,.6));
+  if(bB>0){x.save();x.globalAlpha=bB;
+   T('ত্রিপক্ষীয়',540,260,150,'#ffd166');T('সহযোগিতা',540,420,150,'#fff');
+   const P=[[540,720],[260,1230],[820,1230]],g=ez(ph(t,4.9,.9));
+   x.strokeStyle='#ffd166';x.lineWidth=10;x.lineCap='round';
+   [[0,1],[1,2],[2,0]].forEach(([a,b])=>{x.beginPath();x.moveTo(P[a][0],P[a][1]);x.lineTo(P[a][0]+(P[b][0]-P[a][0])*g,P[a][1]+(P[b][1]-P[a][1])*g);x.stroke()});
+   F('cn',540,720,320,210,t);F('bd',260,1230,300,200,t);F('pk',820,1230,300,200,t);
+   T('চীন',540,880,56,'#fff');T('বাংলাদেশ',260,1385,56,'#fff');T('পাকিস্তান',820,1385,56,'#fff');
+   const bs=bk(ph(t,6.6,.5));x.save();x.translate(540,1010);x.scale(bs,bs);R(-200,-65,400,130,40,'#ffd166');T('আলোচনা',0,0,80,'#1d2a38');x.restore();x.restore()}})}
+
+function s5(t,d){BG('#3a1621','#7b2d45');CM(t,d,1,1.1,0,0,0,40);
+ L(.3,()=>circles(4,300,400,200));
+ L(1,()=>{
+  const ty=-300+570*ez(ph(t,.1,.7));
+  R(90,ty-115,900,230,36,'#e5989b');T(['স্পিকার','হাফিজ উদ্দিন আহমদ'],540,ty,68,'#3a1621');
+  const e1=ez(ph(t,2,.9)),e2=ez(ph(t,3.6,.9));
+  if(e1>0){env(300,270+500*e1,.3+.7*e1,'#ffb4a2');T('রাষ্ট্রপতি',300,960,66,'#fff',{a:e1})}
+  if(e2>0){env(780,270+500*e2,.3+.7*e2,'#ffd6a5');T('প্রধানমন্ত্রী',780,960,66,'#fff',{a:e2})}
+  T('শুভেচ্ছা',540,1110,140,'#ffd166',{s:bk(ph(t,4.6,.5)),st:8,sc:'#3a1621'});
+  T('সংসদীয় কূটনীতি',540,1290,100,'#fff',{s:bk(ph(t,6,.5))});
+  const m=ez(ph(t,6.8,1.2));ic(3,540,1590,1.8);
+  F('bd',150+180*m,1590,260,170,t);F('pk',930-180*m,1590,260,170,t);
+  T('ঘনিষ্ঠ সম্পর্ক',540,1800,100,'#ffd166',{s:bk(ph(t,8,.5))})})}
+
+// ===== timeline =====
+const SC=[s0,s1,s2,s3,s4,s5];
+const S=[[0,6.91],[7.41,17.22],[17.72,24.59],[25.09,35.01],[35.51,43.96],[44.46,54.15]],END=54.15;
+const WIPE=['#062b21','#101a33','#2a1740','#08333f','#1d2a38','#3a1621'];
+
+// ===== sound (Web Audio, generated in code) =====
+let AC,NB;
+function au(){try{AC=new(window.AudioContext||window.webkitAudioContext)();AC.resume();
+ const b=AC.createBuffer(1,AC.sampleRate,AC.sampleRate),dd=b.getChannelData(0);for(let i=0;i<dd.length;i++)dd[i]=Math.random()*2-1;NB=b;
+ const g=AC.createGain();g.gain.value=.025;g.connect(AC.destination);[110,165].forEach(f=>{const q=AC.createOscillator();q.frequency.value=f;q.connect(g);q.start()})}catch(e){}}
+function snd(k){if(!AC)return;try{const n=AC.currentTime,g=AC.createGain();g.connect(AC.destination);
+ if(k=='w'){const s=AC.createBufferSource();s.buffer=NB;const f=AC.createBiquadFilter();f.type='bandpass';f.Q.value=2;
+  f.frequency.setValueAtTime(300,n);f.frequency.exponentialRampToValueAtTime(3000,n+.4);
+  g.gain.setValueAtTime(.001,n);g.gain.linearRampToValueAtTime(.12,n+.15);g.gain.exponentialRampToValueAtTime(.001,n+.45);
+  s.connect(f);f.connect(g);s.start(n);s.stop(n+.5)}
+ else{const q=AC.createOscillator();q.type=k=='st'?'sine':'triangle';q.frequency.value={t:900,tk:1200,p:880,st:70}[k];
+  const du={t:.06,tk:.03,p:.6,st:.4}[k],v={t:.05,tk:.035,p:.06,st:.25}[k];
+  g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+du);q.connect(g);q.start(n);q.stop(n+du+.05)}}catch(e){}}
+const CU=[];const ad=(s,l,k)=>CU.push([S[s][0]+l,k]);
+[.2,.5].forEach(l=>ad(0,l,'w'));[2,3.2,4.1,5].forEach(l=>ad(0,l,'t'));
+ad(1,.3,'w');ad(1,1.3,'t');ad(1,3,'w');ad(1,4.5,'w');ad(1,5.8,'p');
+for(let i=0;i<26;i++)ad(2,.5+i*.077,'tk');ad(2,4.2,'st');ad(2,5.4,'p');
+ad(3,.3,'w');ad(3,3,'w');ad(3,6.4,'w');
+ad(4,.3,'w');ad(4,4.1,'w');ad(4,6.6,'p');
+ad(5,.2,'w');ad(5,2,'w');ad(5,3.6,'w');ad(5,4.6,'p');ad(5,6,'t');ad(5,8,'p');
+CU.sort((a,b)=>a[0]-b[0]);
+
+let T0,last=0,ci=0;
+function frame(ts){requestAnimationFrame(frame);if(ts-last<32)return;last=ts;
+ const n=Math.min((performance.now()-T0)/1000,END);
+ while(ci<CU.length&&CU[ci][0]<=n){snd(CU[ci][1]);ci++}
+ let i=0;for(let k=0;k<6;k++)if(n>=S[k][0])i=k;
+ const dur=S[i][1]-S[i][0],lt=Math.min(n-S[i][0],dur);
+ x.save();x.clearRect(0,0,W,H);SC[i](lt,dur);x.restore();
+ if(i>0&&lt<.45){const p=io(lt/.45);x.fillStyle=WIPE[i];x.fillRect(W*p,0,W*(1-p),H)}}
+
+// ===== start =====
+loadImgs().then(()=>{o.textContent='Tap to Start with Sound';
+ o.onclick=()=>{au();try{const e=document.documentElement;if(e.requestFullscreen)e.requestFullscreen().catch(()=>{})}catch(e){}
+  o.remove();fit();T0=performance.now();requestAnimationFrame(frame)}});
+</script></body></html>

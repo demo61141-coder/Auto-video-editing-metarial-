@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>news_animation</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:"Noto Sans Bengali","Hind Siliguri","Nirmala UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#stage{position:absolute;left:50%;top:50%;width:1080px;height:1920px;overflow:hidden;transform-origin:center center;color:#f4f6fb;background:radial-gradient(ellipse at 50% 15%,#17233d 0%,#0b1220 60%,#06090f 100%)}
+.scene{position:absolute;inset:0;display:none}
+.scene.on{display:block}
+.grid-bg{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:90px 90px;animation:drift 24s linear infinite}
+@keyframes drift{to{background-position:90px 90px}}
+.abs{position:absolute;left:0;right:0;text-align:center}
+.tag{display:inline-block;font-size:36px;color:#f5b942;font-weight:700;letter-spacing:.5px;line-height:1.5;padding:0 60px}
+.title{font-size:76px;font-weight:800;line-height:1.3;padding:0 70px}
+.big{font-size:330px;font-weight:900;line-height:1;color:#f5b942;text-shadow:0 0 60px rgba(245,185,66,.35)}
+.card{position:absolute;background:linear-gradient(160deg,#1b2740,#121b2e);border:1px solid rgba(255,255,255,.09);border-radius:40px;box-shadow:0 30px 60px rgba(0,0,0,.45)}
+.cap{position:absolute;left:60px;right:60px;bottom:150px;font-size:44px;line-height:1.55;text-align:center;background:rgba(6,9,15,.72);padding:26px 32px;border-radius:28px;border:1px solid rgba(255,255,255,.08)}
+.up{animation:up .8s cubic-bezier(.2,.8,.2,1) both}
+@keyframes up{from{opacity:0;transform:translateY(60px)}to{opacity:1;transform:none}}
+.fi{animation:fi .6s ease both}
+@keyframes fi{from{opacity:0}to{opacity:1}}
+.svgi{width:130px;height:130px;color:#f5b942;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+
+/* Scene 1 calendar */
+.grid{position:absolute;left:180px;top:840px;width:720px;display:grid;grid-template-columns:repeat(6,110px);gap:12px}
+.cell{height:110px;border-radius:22px;background:#1a2338;color:#7d8aa6;font-size:44px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.cell.hit{animation:hit .35s ease forwards;animation-delay:var(--d)}
+@keyframes hit{from{background:#1a2338;transform:scale(.8)}to{background:#e5484d;color:#fff;transform:none}}
+.sub{font-size:42px;color:#c9d2e6;margin-top:10px}
+
+/* Scene 2 sources */
+.src{left:90px;width:900px;height:260px;display:flex;align-items:center;gap:40px;padding:0 50px;font-size:60px;font-weight:700}
+.src .svgi{width:110px;height:110px;flex:none}
+.stamp{position:absolute;right:110px;top:1240px;border:10px solid #e5484d;color:#e5484d;font-size:96px;font-weight:900;padding:20px 40px;border-radius:24px;transform:rotate(-12deg);animation:stamp .5s cubic-bezier(.2,1.2,.4,1) both;animation-delay:1.2s;background:rgba(229,72,77,.06)}
+@keyframes stamp{from{opacity:0;transform:rotate(-12deg) scale(2.2)}to{opacity:1;transform:rotate(-12deg) scale(1)}}
+
+/* Scene 3 stat cards */
+.stat{width:440px;height:520px;text-align:center;padding-top:50px}
+.stat .svgi{width:150px;height:150px}
+.num{font-size:150px;font-weight:900;color:#f5b942;line-height:1.1;margin-top:20px}
+.lbl{font-size:42px;color:#dfe6f5;line-height:1.4;padding:0 30px;margin-top:10px}
+.bar{position:absolute;left:0;bottom:0;height:12px;width:100%;background:linear-gradient(90deg,#e5484d,#f5b942);border-radius:0 0 40px 40px;transform-origin:left;animation:grow 1.2s ease both}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* Scene 4 map */
+.map{left:90px;top:500px;width:900px;height:800px;overflow:hidden;background:linear-gradient(#0f1930,#0b1426)}
+.map::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:75px 75px}
+.map::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(229,72,77,.22),transparent 60%);opacity:0;animation:pulse 1.4s ease-in-out 31s 1 both}
+@keyframes pulse{0%{opacity:0}40%{opacity:1}100%{opacity:.25}}
+.pin{position:absolute;width:0;height:0}
+.dot{position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 10px rgba(229,72,77,.25);animation:drop .5s cubic-bezier(.3,1.6,.5,1) both;animation-delay:var(--d)}
+@keyframes drop{from{opacity:0;transform:translateY(-140px)}to{opacity:1;transform:none}}
+.plbl{position:absolute;left:40px;top:-24px;white-space:nowrap;font-size:38px;font-weight:700;background:rgba(6,9,15,.8);padding:8px 20px;border-radius:14px;animation:fi .5s ease both;animation-delay:var(--d)}
+
+/* Scene 5 timeline and clock */
+.node{left:90px;width:900px;height:380px;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:40px;text-align:center;font-size:52px;font-weight:700;line-height:1.5}
+.arrow{position:absolute;left:490px;top:700px;width:100px;height:160px}
+.clock{position:absolute;left:410px;top:1290px;width:260px;height:260px;border-radius:50%;border:10px solid #f5b942;box-shadow:0 0 40px rgba(245,185,66,.25);background:#0d1628}
+.hand{position:absolute;left:50%;top:50%;width:8px;height:110px;margin-left:-4px;margin-top:-110px;background:#f4f6fb;border-radius:4px;transform-origin:50% 100%;animation:spin 8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spark{position:absolute;left:150px;bottom:40px;width:600px;height:200px}
+.spark path{stroke-dasharray:1000;stroke-dashoffset:1000;animation:draw 2.2s ease forwards;animation-delay:1.2s}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+/* Scene 6 BNP and closing */
+.shield{position:absolute;left:390px;top:420px;width:300px;height:300px;color:#3dd6c6;animation:pop .7s cubic-bezier(.2,1.3,.4,1) both;animation-delay:.2s}
+@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+.chip{display:inline-block;margin:10px 12px;padding:22px 40px;border-radius:999px;font-size:46px;font-weight:700;background:#16243d;border:2px solid #3dd6c6;color:#e6fffb;animation:pop .5s cubic-bezier(.2,1.4,.4,1) both;animation-delay:var(--d)}
+
+/* Captions */
+#progress{position:absolute;left:0;top:0;height:10px;width:0;background:linear-gradient(90deg,#f5b942,#e5484d);z-index:5}
+
+/* Start overlay */
+#start{position:absolute;inset:0;z-index:10;background:#06090f;display:flex;align-items:center;justify-content:center;flex-direction:column;cursor:pointer;transition:opacity .5s ease}
+#start.gone{opacity:0;pointer-events:none}
+#start .t1{font-size:64px;font-weight:800;color:#f5b942;margin-bottom:30px}
+#start .t2{font-size:40px;color:#c9d2e6;border:2px solid #f5b942;padding:24px 50px;border-radius:999px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="progress"></div>
+
+  <!-- Scene 1: 0 – 10.4 -->
+  <section class="scene" data-s="0" data-e="10.4">
+    <div class="grid-bg"></div>
+    <div class="abs" style="top:170px"><div class="tag up">কার্যক্রম নিষিদ্ধ আওয়ামী লীগ ও এর অঙ্গসংগঠনের নেতাকর্মীরা</div></div>
+    <div class="abs" style="top:290px"><div class="big" id="c0">০</div></div>
+    <div class="abs fi" style="top:640px;font-size:62px;font-weight:800;animation-delay:.4s">সহিংস ঘটনা</div>
+    <div class="abs fi" style="top:735px;animation-delay:.6s"><div class="sub">৭ থেকে ৩০ নভেম্বর · ২৪ দিনে</div></div>
+    <div class="grid">
+      <div class="cell">১</div><div class="cell">২</div><div class="cell">৩</div><div class="cell">৪</div><div class="cell">৫</div><div class="cell">৬</div>
+      <div class="cell hit" style="--d:.8s">৭</div><div class="cell hit" style="--d:1.05s">৮</div><div class="cell hit" style="--d:1.3s">৯</div><div class="cell hit" style="--d:1.55s">১০</div><div class="cell hit" style="--d:1.8s">১১</div><div class="cell hit" style="--d:2.05s">১২</div>
+      <div class="cell hit" style="--d:2.3s">১৩</div><div class="cell hit" style="--d:2.55s">১৪</div><div class="cell hit" style="--d:2.8s">১৫</div><div class="cell hit" style="--d:3.05s">১৬</div><div class="cell hit" style="--d:3.3s">১৭</div><div class="cell hit" style="--d:3.55s">১৮</div>
+      <div class="cell hit" style="--d:3.8s">১৯</div><div class="cell hit" style="--d:4.05s">২০</div><div class="cell hit" style="--d:4.3s">২১</div><div class="cell hit" style="--d:4.55s">২২</div><div class="cell hit" style="--d:4.8s">২৩</div><div class="cell hit" style="--d:5.05s">২৪</div>
+      <div class="cell hit" style="--d:5.3s">২৫</div><div class="cell hit" style="--d:5.55s">২৬</div><div class="cell hit" style="--d:5.8s">২৭</div><div class="cell hit" style="--d:6.05s">২৮</div><div class="cell hit" style="--d:6.3s">২৯</div><div class="cell hit" style="--d:6.55s">৩০</div>
+    </div>
+    <div class="cap">গত সাত নভেম্বর থেকে ত্রিশ নভেম্বর পর্যন্ত চব্বিশ দিনে চারশো তেরোটি সহিংস ঘটনা ঘটিয়েছে কার্যক্রম নিষিদ্ধ আওয়ামী লীগ ও এর অঙ্গসংগঠনের নেতাকর্মীরা।</div>
+  </section>
+
+  <!-- Scene 2: 10.4 – 17.9 -->
+  <section class="scene" data-s="10.4" data-e="17.9">
+    <div class="grid-bg"></div>
+    <div class="abs" style="top:190px"><div class="title up">তথ্যের উৎস</div></div>
+    <div class="card src up" style="top:420px;animation-delay:.2s">
+      <svg class="svgi" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>
+      <div>পুলিশ সদর দফতর</div>
+    </div>
+    <div class="card src up" style="top:720px;animation-delay:.5s">
+      <svg class="svgi" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/></svg>
+      <div>বাংলাদেশ ব্যাংক</div>
+    </div>
+    <div class="card src up" style="top:1020px;animation-delay:.8s">
+      <svg class="svgi" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+      <div>গণমাধ্যম</div>
+    </div>
+    <div class="stamp">বাংলাফ্যাক্ট</div>
+    <div class="cap">পুলিশ সদর দফতর, বাংলাদেশ ব্যাংক ও গণমাধ্যমের তথ্যের ভিত্তিতে এ চিত্র প্রকাশ করেছে বাংলাফ্যাক্ট।</div>
+  </section>
+
+  <!-- Scene 3: 17.9 – 28.5 -->
+  <section class="scene" data-s="17.9" data-e="28.5">
+    <div class="grid-bg"></div>
+    <div class="abs" style="top:190px"><div class="tag up">ঘটনার চিত্র</div></div>
+    <div class="card stat up" style="left:90px;top:380px;animation-delay:.3s">
+      <svg class="svgi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8 8l8 8M16 8l-8 8"/></svg>
+      <div class="num" id="c1">০</div>
+      <div class="lbl">হত্যাকাণ্ড</div>
+      <div class="bar" style="animation-delay:.6s"></div>
+    </div>
+    <div class="card stat up" style="left:550px;top:380px;animation-delay:.6s">
+      <svg class="svgi" viewBox="0 0 24 24"><circle cx="11" cy="14" r="6"/><path d="M14 9l3-3M17 3l2 2"/></svg>
+      <div class="num" id="c2">০</div>
+      <div class="lbl">ককটেল বিস্ফোরণ</div>
+      <div class="bar" style="animation-delay:.9s"></div>
+    </div>
+    <div class="card stat up" style="left:90px;top:940px;animation-delay:.9s">
+      <svg class="svgi" viewBox="0 0 24 24"><rect x="4" y="5" width="13" height="12" rx="2"/><path d="M4 11h13M7 17v2M14 17v2M19 9c2 2 2 5 0 7"/></svg>
+      <div class="num" id="c3">০</div>
+      <div class="lbl">পরিবহনে অগ্নিসংযোগ</div>
+      <div class="bar" style="animation-delay:1.2s"></div>
+    </div>
+    <div class="card stat up" style="left:550px;top:940px;animation-delay:1.2s">
+      <svg class="svgi" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/></svg>
+      <div class="num" id="c4">০</div>
+      <div class="lbl">গ্রামীণ ব্যাংকে হামলা</div>
+      <div class="bar" style="animation-delay:1.5s"></div>
+    </div>
+    <div class="cap">এ সময়ে ছয়টি হত্যাকাণ্ড, একশো বত্রিশটি ককটেল বিস্ফোরণ, একশো চৌদ্দটি পরিবহনে অগ্নিসংযোগ এবং একশো নয়টি গ্রামীণ ব্যাংকে হামলার ঘটনা ঘটেছে।</div>
+  </section>
+
+  <!-- Scene 4: 28.5 – 35.0 -->
+  <section class="scene" data-s="28.5" data-e="35">
+    <div class="grid-bg"></div>
+    <div class="abs" style="top:170px"><div class="tag up">লক্ষ্যবস্তু</div></div>
+    <div class="abs" style="top:250px"><div class="title up" style="font-size:58px">মন্ত্রী, এমপি ও জুলাইযোদ্ধাদের বাড়ি এবং পুলিশের গাড়ি ও স্থাপনা</div></div>
+    <div class="card map">
+      <div class="pin" style="left:170px;top:200px"><div class="dot" style="--d:.4s"></div><div class="plbl" style="--d:.7s">মন্ত্রীর বাড়ি</div></div>
+      <div class="pin" style="left:600px;top:250px"><div class="dot" style="--d:1s"></div><div class="plbl" style="--d:1.3s">এমপির বাড়ি</div></div>
+      <div class="pin" style="left:330px;top:470px"><div class="dot" style="--d:1.6s"></div><div class="plbl" style="--d:1.9s">জুলাইযোদ্ধার বাড়ি</div></div>
+      <div class="pin" style="left:640px;top:580px"><div class="dot" style="--d:2.2s"></div><div class="plbl" style="--d:2.5s">পুলিশের গাড়ি ও স্থাপনা</div></div>
+    </div>
+    <div class="cap">এছাড়া মন্ত্রী, এমপি ও জুলাইযোদ্ধাদের বাড়িসহ পুলিশের গাড়ি ও স্থাপনায় হামলা চালানো হয়।</div>
+  </section>
+
+  <!-- Scene 5: 35.0 – 43.4 -->
+  <section class="scene" data-s="35" data-e="43.4">
+    <div class="grid-bg"></div>
+    <div class="abs" style="top:170px"><div class="tag up">পরিস্থিতির পরিবর্তন</div></div>
+    <div class="card node up" style="top:300px;animation-delay:.2s">দিল্লিতে অবস্থানরত শেখ হাসিনার ডিসেম্বরে দেশে ফেরার ঘোষণা</div>
+    <svg class="arrow" viewBox="0 0 100 160"><line x1="50" y1="0" x2="50" y2="130" stroke="#f5b942" stroke-width="6" stroke-linecap="round" stroke-dasharray="200" stroke-dashoffset="200" style="animation:draw 1s ease .8s forwards"/><path d="M30 120 L50 150 L70 120" fill="none" stroke="#f5b942" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="card node up" style="top:880px;animation-delay:1.4s;align-items:center;justify-content:flex-start;padding-top:50px">
+      <div>নাশকতা ও গুজব বেড়েছে</div>
+      <svg class="spark" viewBox="0 0 600 220" style="position:absolute;left:150px;bottom:30px;width:600px;height:180px"><polyline points="0,200 80,190 160,170 240,150 320,110 400,70 480,40 560,20" fill="none" stroke="#e5484d" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" style="stroke-dasharray:1000;stroke-dashoffset:1000;animation:draw 2.2s ease 2s forwards"/></svg>
+    </div>
+    <div class="clock"><div class="hand"></div></div>
+    <div class="cap">দিল্লিতে অবস্থানরত শেখ হাসিনার ডিসেম্বরে দেশে ফেরার ঘোষণার পর থেকেই এই নাশকতা ও গুজব ছড়ানো বেড়েছে বলে জানানো হয়।</div>
+  </section>
+
+  <!-- Scene 6: 43.4 – 53 -->
+  <section class="scene" data-s="43.4" data-e="53">
+    <div class="grid-bg"></div>
+    <div class="abs" style="top:230px"><div class="title up">বিএনপির ঘোষণা</div></div>
+    <svg class="shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>
+    <div class="abs fi" style="top:770px;animation-delay:.6s"><div style="font-size:64px;font-weight:800">সহিংসতা রুখতে</div></div>
+    <div class="abs fi" style="top:870px;animation-delay:.9s"><div style="font-size:50px;color:#c9d2e6">ডিসেম্বর জুড়ে কর্মসূচি</div></div>
+    <div class="abs fi" style="top:990px;animation-delay:1.2s"><div style="font-size:44px;color:#c9d2e6">এতে সমর্থন দিয়েছে</div></div>
+    <div class="abs" style="top:1070px">
+      <span class="chip" style="--d:1.6s">জামায়াত</span>
+      <span class="chip" style="--d:2.1s">এনসিপি</span>
+      <span class="chip" style="--d:2.6s">বিরোধী দলগুলো</span>
+    </div>
+    <div class="cap">সহিংসতা রুখতে ডিসেম্বর জুড়ে কর্মসূচি ঘোষণা করেছে বিএনপি, এবং এতে সমর্থন দিয়েছে জামায়াত ও এনসিপিসহ বিরোধী দলগুলো।</div>
+  </section>
+
+  <!-- Tap to start overlay -->
+  <div id="start"><div class="t1">সাউন্ডসহ দেখুন</div><div class="t2">ট্যাপ করুন</div></div>
+</div>
+
+<script>
+(function(){
+  const DUR = 53;
+  const $ = s => document.querySelector(s);
+  const stage = $('#stage');
+  const progress = $('#progress');
+  const BN = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
+  const toBn = n => String(n).replace(/\d/g, d => BN[d]);
+
+  function fit(){
+    const s = Math.min(innerWidth / 1080, innerHeight / 1920);
+    stage.style.transform = `translate(-50%,-50%) scale(${s})`;
+  }
+  addEventListener('resize', fit);
+  fit();
+
+  const scenes = [...document.querySelectorAll('.scene')].map(el => ({
+    el, s: +el.dataset.s, e: +el.dataset.e, on: false
+  }));
+
+  // Counters: value animates from `from` to `to` between `at` and `at+dur`
+  const counters = [
+    { el: $('#c0'), at: 0.6, dur: 7.5, from: 0, to: 413 },
+    { el: $('#c1'), at: 18.4, dur: 1.4, from: 0, to: 6 },
+    { el: $('#c2'), at: 19.2, dur: 1.6, from: 0, to: 132 },
+    { el: $('#c3'), at: 20.2, dur: 1.6, from: 0, to: 114 },
+    { el: $('#c4'), at: 21.2, dur: 1.6, from: 0, to: 109 }
+  ];
+
+  // ---------- Procedural sound (Web Audio) ----------
+  let ac = null, master = null, noiseBuf = null;
+  function initAudio(){
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ac = new AC();
+    master = ac.createGain();
+    master.gain.value = 0.5;
+    master.connect(ac.destination);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate * 1.5, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  function noise(dur, type, f0, f1, vol){
+    if (!ac) return;
+    const now = ac.currentTime;
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuf;
+    const bp = ac.createBiquadFilter();
+    bp.type = type;
+    bp.frequency.setValueAtTime(f0, now);
+    bp.frequency.exponentialRampToValueAtTime(Math.max(f1, 20), now + dur);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + dur * 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(bp).connect(g).connect(master);
+    src.start(now);
+    src.stop(now + dur);
+  }
+  function tone(freq, dur, vol, type = 'sine', freqEnd = null, delay = 0){
+    if (!ac) return;
+    const now = ac.currentTime + delay;
+    const o = ac.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, now);
+    if (freqEnd) o.frequency.exponentialRampToValueAtTime(freqEnd, now + dur);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    o.connect(g).connect(master);
+    o.start(now);
+    o.stop(now + dur + 0.05);
+  }
+  const sfx = {
+    whoosh: () => noise(1.2, 'bandpass', 300, 2500, 0.22),
+    ping: f => tone(f || 880, 0.8, 0.22, 'sine'),
+    thud: () => { tone(90, 0.35, 0.6, 'sine', 40); noise(0.05, 'lowpass', 800, 200, 0.2); },
+    stamp: () => { sfx.thud(); noise(0.15, 'highpass', 2000, 500, 0.18); },
+    paper: () => noise(0.35, 'highpass', 3000, 6000, 0.14),
+    tick: () => noise(0.025, 'bandpass', 3500, 3500, 0.12),
+    pulse: () => { tone(70, 0.25, 0.18, 'sine'); tone(70, 0.25, 0.18, 'sine', null, 0.45); },
+    chime: () => { tone(880, 1.2, 0.16); tone(1318, 1.2, 0.1, 'sine', null, 0.05); }
+  };
+
+  // ---------- Sound cue schedule (times in seconds) ----------
+  const sounds = [];
+  const at = (t, f) => sounds.push({ t, f });
+  // Scene transitions
+  [0, 10.4, 17.9, 28.5, 35.0, 43.4].forEach(t => at(t, sfx.whoosh));
+  // Scene 1: calendar hits
+  for (let d = 7; d <= 30; d++) at(0.8 + (d - 7) * 0.25, sfx.tick);
+  // Scene 2: source cards and stamp
+  at(10.6, sfx.paper); at(10.9, sfx.paper); at(11.2, sfx.paper);
+  at(11.6, sfx.stamp);
+  // Scene 3: stat counters
+  at(18.4, sfx.tick); at(19.2, sfx.tick); at(20.2, sfx.tick); at(21.2, sfx.tick);
+  // Scene 4: target pins and tension
+  at(28.9, () => sfx.ping(880)); at(29.5, () => sfx.ping(988));
+  at(30.1, () => sfx.ping(1046)); at(30.7, () => sfx.ping(1174));
+  at(31.2, sfx.pulse);
+  // Scene 5: clock ticking
+  for (let t = 35.5; t <= 42.5; t += 0.5) at(t, sfx.tick);
+  // Scene 6: broadcast tone, chips, closing
+  at(44.0, sfx.chime);
+  at(46.5, () => sfx.ping(784)); at(47.0, () => sfx.ping(880)); at(47.5, () => sfx.ping(988));
+  at(51.5, sfx.chime);
+  sounds.sort((a, b) => a.t - b.t);
+  let si = 0;
+
+  // ---------- Timeline loop ----------
+  let t0 = null;
+  function update(t){
+    scenes.forEach(s => {
+      const on = t >= s.s && t < s.e;
+      if (on !== s.on) { s.el.classList.toggle('on', on); s.on = on; }
+    });
+    counters.forEach(c => {
+      let v;
+      if (t < c.at) v = c.from;
+      else if (t >= c.at + c.dur) v = c.to;
+      else { const p = (t - c.at) / c.dur; v = c.from + (c.to - c.from) * (1 - Math.pow(1 - p, 3)); }
+      c.el.textContent = toBn(Math.round(v));
+    });
+    while (si < sounds.length && sounds[si].t <= t) { try { sounds[si].f(); } catch(e){} si++; }
+    progress.style.width = (Math.min(t / DUR, 1) * 100) + '%';
+  }
+
+  function loop(now){
+    const t = (now - t0) / 1000;
+    update(t);
+    if (t < DUR) requestAnimationFrame(loop);
+  }
+
+  // ---------- Tap to start ----------
+  const overlay = $('#start');
+  let started = false;
+  function start(){
+    if (started) return;
+    started = true;
+    initAudio();
+    if (ac && ac.state === 'suspended') ac.resume();
+    overlay.classList.add('gone');
+    t0 = performance.now();
+    requestAnimationFrame(loop);
+  }
+  overlay.addEventListener('pointerdown', start);
+  overlay.addEventListener('touchend', e => { e.preventDefault(); start(); }, { passive: false });
+})();
+</script>
+</body>
+</html>

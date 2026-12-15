@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">AutoCut Studio</string>
+    <string name="app_tagline">অফলাইন অটো মোশন ভিডিও এডিটর</string>
+    <string name="tab_studio">স্টুডিও</string>
+    <string name="tab_scenes">দৃশ্যপট</string>
+    <string name="tab_branding">ব্র্যান্ডিং</string>
+    <string name="action_load_audio">ভয়েস অডিও</string>
+    <string name="action_load_script">SRT / JSON / স্ক্রিপ্ট</string>
+    <string name="action_generate_srt">অটো SRT তৈরি</string>
+    <string name="action_export_srt">SRT সেভ</string>
+    <string name="action_render_mp4">ভিডিও রেন্ডার (MP4)</string>
+    <string name="action_play_preview">প্রিভিউ প্লে</string>
+    <string name="action_pause_preview">পজ করুন</string>
+    <string name="action_load_demo">ডেমো লোড করুন</string>
+    <string name="cd_play_pause">প্রিভিউ প্লে বা পজ করুন</string>
+    <string name="cd_restart">শুরু থেকে দেখুন</string>
+    <string name="cd_fullscreen">পূর্ণ স্ক্রিন প্রিভিউ</string>
+    <string name="cd_logo_preview">চ্যানেল লোগো প্রিভিউ</string>
+    <string name="cd_share_video">ভিডিও শেয়ার করুন</string>
+    <string name="cd_delete_video">ভিডিও মুছুন</string>
+</resources>
